@@ -108,7 +108,7 @@ export const profile = {
       built:
         "One workspace, designed by Horn and built with AI coding agents, unifying FreeScout tickets and call transcripts with contextual AI search, draft replies, per-mailbox templates and business instructions, scheduled sends with a team calendar and Cortex customer briefs. Google sign-in, per-operator identity, strict customer-context isolation before any model call, and a human review before every send.",
       result:
-        "In production for 100+ users, saving each of them 30 minutes to 2 hours a day, with a clearer view and tighter control of customer data. The roadmap now comes from user feedback: e-mail translation, internal notes, shareable ticket links, assignee and waiting-time columns, attachments.",
+        "In production for 100+ users, saving each of them 30 minutes to 2 hours a day, with a clearer view and tighter control of customer data. User feedback set what was built next: e-mail translation, internal notes, shareable ticket links, assignee and waiting-time columns, attachments. A versioned API with a published contract now lets the internal CRM read conversations and send an e-mail from a person's own mailbox, with a key that guarantees nothing is sent twice; it is tested and not yet switched on.",
     },
     {
       id: "platform",
@@ -154,13 +154,13 @@ export const profile = {
       name: "Docflow",
       kind: "Document governance & knowledge platform",
       status: "Deployed · team leaders & executive team",
-      stack: ["Node.js", "React", "SQLite", "Google Drive API", "Ollama"],
+      stack: ["Node.js", "React", "SQLite", "Google Drive API", "Render"],
       problem:
         "Across thousands of Drive files nobody knew which document was current, owned or approved, and AI tools had no governed corpus to read from.",
       built:
-        "A platform, specified by Horn and built with AI coding agents, with Google Drive as the single source of truth: it segments documents into passages, gives precise, access-aware search with cited sources, and tracks versions, ownership and approval in a registry with an audit log. Native text extraction with OCR on demand, and update sessions with Calendar and Meet. Optional model-written answers never alter the retrieved passages.",
+        "A platform, specified by Horn and built with AI coding agents, with Google Drive as the single source of truth: it segments documents into passages, gives precise, access-aware search with cited sources, and tracks versions, ownership and approval in a registry with an audit log. Three roles — admin, approver, user — with approvers assigned per partner, tag or domain; documents browsed as a partner-then-tag tree; a review date chosen when a document is added, with a reminder when it falls due. An approved document follows its Drive file: a change is re-read and served, and its owner is told. A file the platform cannot read is refused, with a one-click fix for the sharing. Optional model-written answers never alter the retrieved passages.",
       result:
-        "A living knowledge base used by all team leaders and the executive team (30 people), kept current and approved by a dedicated owner, that other AI tools can draw on. The registry was benchmarked at 1,000 and 3,000 documents.",
+        "In production since October 2026: a living knowledge base for all team leaders and the executive team (30 people), kept current and approved by a dedicated owner, that other AI tools can draw on. The registry was benchmarked at 1,000 and 3,000 documents.",
     },
     {
       id: "athena",
@@ -195,8 +195,12 @@ export const profile = {
       kind: "Replacing Salesforce, built from scratch",
       status: "In development · not yet in production",
       stack: ["TypeScript", "Node.js / Fastify", "PostgreSQL", "React / Vite", "MCP", "Vitest", "Playwright", "Docker"],
-      summary:
-        "An internal CRM that brings the company's AI tools together under one roof. It began in September 2026 on an open-source base; in October Horn restarted it as a platform of the company's own, built with AI coding agents. It is designed for 100+ users working for several partners whose data never mixes, and every business action is available through the API and as an MCP tool, so AI agents can drive it within an explicit scope. Sales, client-management, prospecting, insights and admin apps are built and tested; telephony and the AI-suite connections are still tested against stand-in services, and there is no production environment yet.",
+      problem:
+        "Sellers and client managers needed one system built around how they actually work, and one that the company's AI tools and agents could operate, instead of a generic CRM with AI bolted on.",
+      built:
+        "A CRM specified by Horn and built from scratch with AI coding agents; it began in September 2026 on an open-source base and was restarted in October as a platform of the company's own. Sales, client-management, prospecting, insights and admin apps, for several partners whose data never mixes. Every business action is available through the API and as an MCP tool, so AI agents can drive it within an explicit scope: the built-in reference lists 269 actions. Added since November: automation templates, lead import from a file with preview and history, an order-workflow editor per company with drafts and versions, a history tab on every lead, client and order, and an e-mail window that sends through the support copilot, where an AI assistant may draft but never send.",
+      result:
+        "Designed for 100+ users and not yet in production. Its last full check passed 1,688 unit tests, 1,954 database tests and 29 browser scenarios. In December it read the company's real conversation-intelligence service for the first time, on a test environment; telephony and sign-in are still tested against stand-in services.",
     },
     {
       id: "toolbox",
