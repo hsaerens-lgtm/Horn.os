@@ -12,7 +12,7 @@ import { startServer, openPage } from "./e2e/harness.mjs";
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "out");
 mkdirSync(OUT, { recursive: true });
 
-const WIDE = [[0.9, 1.46, 0.95], [-0.9, 1.0, -1.5]];
+const WIDE = [[0.9, 1.46, 0.98], [-0.82, 1.0, -1.5]];
 const CLOSE = {
   cat: [[-1.55, 1.12, -0.05], [-2.2, 0.86, -0.62]],
   guitar: [[0.45, 0.95, -0.95], [0.12, 0.6, -1.8]],

@@ -10,6 +10,7 @@
 // cross the sky by day.
 
 import * as THREE from "three";
+import { buildPrecipitation } from "./weather.js";
 
 const GROUND_Y = -24; // the office is on the eighth floor
 const STREET_X = -13; // centre line of the street, parallel to the facade
@@ -47,6 +48,10 @@ function buildSky() {
     uSunSize: { value: 1 },
     uStars: { value: 0 },
     uTime: { value: 0 },
+    uCover: { value: 0.14 },
+    uCloudDark: { value: 0 },
+    uCloudColor: { value: new THREE.Color(0xffffff) },
+    uFlash: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -59,20 +64,46 @@ function buildSky() {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uTop, uHorizon, uSunDir, uSunColor;
-      uniform float uSunSize, uStars, uTime;
+      uniform vec3 uTop, uHorizon, uSunDir, uSunColor, uCloudColor;
+      uniform float uSunSize, uStars, uTime, uCover, uCloudDark, uFlash;
       varying vec3 vDir;
       float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+      float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float a = 0.5, s = 0.0;
+        for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + 17.0; a *= 0.5; }
+        return s;
+      }
       void main() {
         vec3 d = normalize(vDir);
         float h = d.y;
         vec3 col = mix(uHorizon, uTop, smoothstep(-0.02, 0.55, h));
         float s = max(dot(d, normalize(uSunDir)), 0.0);
-        col += uSunColor * (pow(s, 1400.0 / uSunSize) * 6.0 + pow(s, 12.0) * 0.35 + pow(s, 3.0) * 0.12);
+        float open = 1.0 - uCover * 0.92; // how much of the sun and the stars gets through
+        // the disc, its glare, and the air glowing round it
+        col += uSunColor * (pow(s, 1400.0 / uSunSize) * 6.0 + pow(s, 12.0) * 0.35 + pow(s, 3.0) * 0.12) * open;
+        col += uSunColor * pow(s, 2.0) * 0.05 * (1.0 - smoothstep(0.0, 0.5, h)) * open;
         vec3 cell = floor(d * 380.0);
         float st = step(0.9975, hash(cell));
         float tw = 0.6 + 0.4 * sin(uTime * 2.0 + hash(cell + 1.0) * 40.0);
-        col += vec3(st * tw * uStars * smoothstep(0.04, 0.3, h));
+        col += vec3(st * tw * uStars * smoothstep(0.04, 0.3, h)) * open;
+        // the cloud deck: noise on a plane overhead, drifting with the wind
+        if (h > -0.03) {
+          vec2 cuv = d.xz / (h + 0.2) * 1.5 + vec2(uTime * 0.006, uTime * 0.011);
+          float n = fbm(cuv) * 0.72 + fbm(cuv * 2.9 + 9.0) * 0.28;
+          float edge = 1.02 - uCover * 1.06;
+          float dens = smoothstep(edge, edge + 0.3, n + 0.2);
+          float body = fbm(cuv * 1.4 + 3.0);
+          vec3 cc = uCloudColor * mix(1.0, 0.42, uCloudDark) * mix(0.7, 1.08, body);
+          cc += uSunColor * pow(s, 5.0) * 0.3 * (1.0 - uCloudDark);
+          cc += vec3(0.85, 0.9, 1.0) * uFlash * (0.5 + 0.8 * body);
+          col = mix(col, cc, dens * smoothstep(-0.03, 0.1, h));
+        }
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -163,10 +194,10 @@ function buildClouds() {
  * ------------------------------------------------------------------ */
 const STYLE = { brick: 0, glass: 1, concrete: 2, plaster: 3 };
 const TONES = {
-  [STYLE.brick]: [0x9a5a44, 0x8a4e3a, 0xa8664c, 0x7e4a3a, 0xc9a36a, 0x94604a],
-  [STYLE.glass]: [0x3a4550, 0x2e3a44, 0x55606a, 0x44505a],
-  [STYLE.concrete]: [0xb8b4ac, 0xa9a59e, 0xc6c1b8, 0x9d9a94],
-  [STYLE.plaster]: [0xe8e0d0, 0xf0ead8, 0xd9cdb5, 0xe6d6c0, 0xd8dcd6],
+  [STYLE.brick]: [0x8e5d4c, 0x7d5346, 0x9c6b58, 0x74504a, 0xb49470, 0x86604f, 0x6e5a55],
+  [STYLE.glass]: [0x38444f, 0x2d3943, 0x4f5c66, 0x41505a, 0x3c4c4a],
+  [STYLE.concrete]: [0xb4b0a8, 0xa5a19a, 0xc2bdb4, 0x99968f, 0xaeb2b4],
+  [STYLE.plaster]: [0xe4dccc, 0xece5d3, 0xd5c9b2, 0xe2d2bc, 0xd4d8d2, 0xdcc4b0],
 };
 
 function buildBuildings() {
@@ -196,7 +227,19 @@ function buildBuildings() {
       const far = Math.min(1, gx / 5);
       const tower = r() < 0.1 + far * 0.12;
       const h = tower ? 60 + r() * 110 : 12 + r() * 34 * (0.5 + far);
-      add(x, z, 14 + r() * 12, 14 + r() * 12, h);
+      const w = 14 + r() * 12;
+      const d = 14 + r() * 12;
+      add(x, z, w, d, h);
+      if (tower) {
+        // a podium at the foot and a narrower crown, so a tower is not one box
+        const style = boxes[boxes.length - 1].style;
+        const tone = boxes[boxes.length - 1].tone;
+        if (r() < 0.7) boxes.push({ x, z, w: w * 1.4, d: d * 1.4, h: 8 + r() * 8, style: STYLE.concrete, tone: r() });
+        if (r() < 0.75) boxes.push({ x: x + (r() - 0.5) * 2, z: z + (r() - 0.5) * 2, w: w * (0.5 + r() * 0.2), d: d * (0.5 + r() * 0.2), h: h + 8 + r() * 16, style, tone });
+      } else if (h > 20 && r() < 0.35) {
+        // a penthouse set back from the edge
+        boxes.push({ x, z, w: w * 0.6, d: d * 0.6, h: h + 3.2, style: boxes[boxes.length - 1].style, tone: r() });
+      }
     }
   }
 
@@ -210,8 +253,10 @@ function buildBuildings() {
     uSky: { value: new THREE.Color(0xa9cbe8) },
     uSkyTop: { value: new THREE.Color(0x4f8fd6) },
     uFogColor: { value: new THREE.Color(0xdfe9f0) },
-    uFogNear: { value: 60 },
-    uFogFar: { value: 420 },
+    uFogDensity: { value: 0.0026 },
+    uWet: { value: 0 },
+    uSnow: { value: 0 },
+    uFlash: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -225,9 +270,13 @@ function buildBuildings() {
       varying float vId;
       varying float vHeight;
       varying float vStyle;
+      varying vec2 vRoof;
+      varying vec2 vFoot;
       void main() {
         vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
         vWorld = w.xyz;
+        vRoof = position.xz;
+        vFoot = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz));
         vNormal = normalize(mat3(modelMatrix) * normal);
         vTone = aTone;
         vStyle = aStyle;
@@ -237,7 +286,9 @@ function buildBuildings() {
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uSunDir, uSunColor, uAmbient, uSky, uSkyTop, uFogColor;
-      uniform float uNight, uTime, uFogNear, uFogFar;
+      uniform float uNight, uTime, uFogDensity, uWet, uSnow, uFlash;
+      varying vec2 vRoof;
+      varying vec2 vFoot;
       varying vec3 vWorld;
       varying vec3 vNormal;
       varying vec3 vTone;
@@ -251,14 +302,25 @@ function buildBuildings() {
         vec3 V = normalize(vWorld - cameraPosition);
         float dist = length(vWorld - cameraPosition);
         float diff = max(dot(n, normalize(uSunDir)), 0.0);
-        vec3 light = uAmbient + uSunColor * diff;
+        float yy = vWorld.y - GROUND_Y;
+        // the street is a canyon: less sky reaches the lower floors
+        float canyon = mix(0.6, 1.0, smoothstep(0.0, 24.0, yy));
+        vec3 light = uAmbient * canyon * (0.85 + 0.15 * n.y) + uSunColor * diff * 0.8 + vec3(0.8, 0.88, 1.0) * uFlash;
         float st = floor(vStyle + 0.5);
         bool isBrick = st < 0.5;
         bool isGlass = abs(st - 1.0) < 0.5;
         bool isConcrete = abs(st - 2.0) < 0.5;
         vec3 col;
         if (abs(n.y) > 0.5) {
-          col = vTone * 0.5 * light; // roofs: membrane and gravel
+          // roofs: membrane and gravel inside a pale coping, patched and stained
+          vec2 edge = (0.5 - abs(vRoof)) * vFoot;
+          float coping = 1.0 - smoothstep(0.35, 0.6, min(edge.x, edge.y));
+          float patch_ = hash(vec3(floor(vWorld.xz * 0.22), vId));
+          vec3 roof = mix(vTone * 0.42, vec3(0.34, 0.33, 0.32), 0.5) * (0.85 + 0.3 * patch_);
+          roof = mix(roof, vTone * 0.95 + 0.06, coping);
+          roof = mix(roof, roof * 0.6 + uSky * 0.22, uWet * (1.0 - coping));
+          roof = mix(roof, vec3(0.93, 0.95, 0.98), uSnow * (0.82 + 0.18 * patch_));
+          col = roof * light;
         } else {
           float u = abs(n.x) > 0.5 ? vWorld.z : vWorld.x;
           float y = vWorld.y - GROUND_Y;
@@ -286,6 +348,13 @@ function buildBuildings() {
           } else {
             wall *= 0.97 + 0.03 * hash(vec3(floor(vec2(u, y) * 0.5), vId));
           }
+          // weathering: rain streaks down the face, grime towards the street,
+          // a string course at each floor and a cornice under the parapet
+          wall *= 0.93 + 0.07 * hash(vec3(floor(u * 1.7), vId, 4.0));
+          wall *= mix(0.86, 1.0, smoothstep(0.0, 9.0, y));
+          if (!isGlass) wall *= 1.0 + 0.07 * step(0.93, f.y) * upper;
+          wall *= 1.0 + 0.1 * step(vHeight - 1.2, y) * step(y, vHeight - 0.25);
+          wall = mix(wall, wall * 0.78, uWet * 0.6);
           vec3 lit = wall * light;
 
           // glass: interior, blinds, and a Fresnel reflection of the sky
@@ -305,10 +374,12 @@ function buildBuildings() {
           vec3 warm = mix(vec3(1.0, 0.72, 0.4), vec3(0.8, 0.88, 1.0), step(0.75, hash(seed + 9.0)));
           vec3 glassNight = mix(skyRefl * 0.2 + 0.01, warm * (0.7 + 0.6 * hash(seed + 11.0)) * mix(1.0, 0.5, blind), on);
           vec3 glass = mix(glassDay, glassNight, uNight);
+          // the reveal shades the top of the pane
+          glass *= mix(0.62, 1.0, smoothstep(0.0, 0.3, 1.0 - wy) * (1.0 - uNight) + uNight);
 
           vec3 frame = (abs(st - 3.0) < 0.5 ? vec3(0.92) : vec3(0.16, 0.16, 0.17)) * light;
           col = lit;
-          col = mix(col, wall * 1.15 * light, sill);
+          col = mix(col, mix(wall * 1.15, vec3(0.94, 0.96, 0.99), uSnow) * light, sill);
           col = mix(col, frame, inFrame);
           col = mix(col, glass, inWin);
 
@@ -320,7 +391,11 @@ function buildBuildings() {
           col = mix(col, mix(shopDay, shopNight, uNight), shop);
           col *= mix(1.0, 0.8, step(y, 0.4)); // plinth
         }
-        col = mix(col, uFogColor, smoothstep(uFogNear, uFogFar, dist));
+        // the air: thicker near the ground, and glowing towards the sun
+        float air = uFogDensity * mix(1.25, 0.7, smoothstep(0.0, 110.0, yy));
+        float fogF = 1.0 - exp(-air * air * dist * dist);
+        vec3 fogC = uFogColor + uSunColor * pow(max(dot(V, normalize(uSunDir)), 0.0), 8.0) * 0.07 * (1.0 - uNight);
+        col = mix(col, fogC, fogF);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -512,7 +587,7 @@ function foliageTexture() {
     const r = seeded(21);
     const cx = w / 2;
     const cy = h / 2;
-    for (let i = 0; i < 4200; i++) {
+    for (let i = 0; i < 11000; i++) {
       const a = r() * Math.PI * 2;
       const d = Math.sqrt(r()) * (w * 0.44);
       const x = cx + Math.cos(a) * d;
@@ -529,7 +604,7 @@ function foliageTexture() {
       g.translate(x, y);
       g.rotate(r() * Math.PI);
       g.beginPath();
-      g.ellipse(0, 0, 7 + r() * 7, 3.5 + r() * 3.5, 0, 0, Math.PI * 2);
+      g.ellipse(0, 0, 3 + r() * 4, 1.6 + r() * 2.2, 0, 0, Math.PI * 2);
       g.fill();
       g.restore();
     }
@@ -604,8 +679,10 @@ function buildStreet() {
     return m;
   };
 
-  flat(900, 900, new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1 }), -200, GROUND_Y - 0.02, 0);
-  flat(9, 400, new THREE.MeshStandardMaterial({ map: asphaltTexture(), roughness: 0.92 }), STREET_X, GROUND_Y, 0);
+  const grassMat = new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1 });
+  const asphaltMat = new THREE.MeshStandardMaterial({ map: asphaltTexture(), roughness: 0.92 });
+  flat(900, 900, grassMat, -200, GROUND_Y - 0.02, 0);
+  flat(9, 400, asphaltMat, STREET_X, GROUND_Y, 0);
   const pavers = new THREE.MeshStandardMaterial({ map: paverTexture(), roughness: 0.95 });
   for (const side of [-1, 1]) flat(4, 400, pavers, STREET_X + side * 6.5, GROUND_Y + 0.12, 0);
   // kerbs
@@ -626,7 +703,9 @@ function buildStreet() {
   for (let i = 0; i < 80; i++) dash.setMatrixAt(i, m4.makeTranslation(STREET_X, GROUND_Y + 0.02, -200 + i * 5));
   group.add(dash);
 
-  group.add(...buildTrees(r));
+  const trees = buildTrees(r);
+  group.add(...trees);
+  const leafMat = trees[2].material;
 
   // Street lamps on the near pavement, with glows that come on in the evening.
   const lampPos = [];
@@ -716,6 +795,18 @@ function buildStreet() {
     group,
     glowUniforms,
     lightUniforms,
+    /** Wet streets shine and darken; snow settles on grass, paving and leaves. */
+    weather(w, night) {
+      grassMat.color.setRGB(1, 1, 1).lerp(new THREE.Color(0x8a8f86), w.wet * 0.25);
+      grassMat.color.lerp(new THREE.Color(2.4, 2.6, 3.4), w.white * 0.8);
+      asphaltMat.roughness = 0.92 - 0.62 * w.wet;
+      asphaltMat.color.setScalar(1 - 0.35 * w.wet).lerp(new THREE.Color(2.6, 2.7, 2.9), w.white * 0.55);
+      pavers.roughness = 0.95 - 0.5 * w.wet;
+      pavers.color.setScalar(1 - 0.25 * w.wet).lerp(new THREE.Color(1.5, 1.55, 1.65), w.white * 0.7);
+      // snow lying on the leaves: lit by nothing in particular, so it is added, dimmer at night
+      leafMat.emissive.setRGB(0.3, 0.32, 0.36).multiplyScalar(w.white * (1 - 0.88 * night));
+      grassMat.emissive.setRGB(0.32, 0.34, 0.38).multiplyScalar(w.white * (1 - 0.88 * night));
+    },
     update(dt) {
       for (const c of cars) {
         c.z += c.dir * c.speed * dt;
@@ -779,18 +870,39 @@ export function buildCity(scene) {
   const buildings = buildBuildings();
   const street = buildStreet();
   const birds = buildBirds();
+  const falling = buildPrecipitation(GROUND_Y);
   const root = new THREE.Group();
-  root.add(sky.mesh, clouds.group, buildings.group, street.group, birds.group);
+  root.add(sky.mesh, clouds.group, buildings.group, street.group, birds.group, falling.group);
   root.traverse((o) => {
     o.castShadow = false;
     o.receiveShadow = false;
   });
   scene.add(root);
-  scene.fog = new THREE.Fog(0xdfe9f0, 60, 420);
+  scene.fog = new THREE.FogExp2(0xdfe9f0, 0.0026);
 
+  const grey = new THREE.Color();
+  const horizon = new THREE.Color();
+  const top = new THREE.Color();
+  const luma = (c) => c.r * 0.3 + c.g * 0.55 + c.b * 0.15;
+  let weather = null;
   return {
-    /** `p` is the current mix of the day-cycle presets. */
-    apply(p) {
+    falling,
+    /** The sky colours once the weather has had its say (the room's light uses them too). */
+    horizon,
+    /** `p` is the current mix of the day-cycle presets, `w` the current weather. */
+    apply(p, w) {
+      weather = w;
+      // an overcast sky: the phase's own brightness, without its colour
+      const l = luma(p.skyHorizon);
+      grey.setRGB(l * 0.96, l * 0.99, l * 1.04).multiplyScalar(1 - 0.5 * w.dark).lerp(new THREE.Color(l * 1.1, l * 1.12, l * 1.16), w.white * 0.5);
+      horizon.copy(p.skyHorizon).lerp(grey, w.grey);
+      top.copy(p.skyTop).lerp(grey.clone().multiplyScalar(0.78), w.grey);
+      const flash = falling.flash;
+      p = { ...p, skyTop: top, skyHorizon: horizon };
+      sky.uniforms.uCover.value = w.cover;
+      sky.uniforms.uCloudDark.value = w.dark;
+      sky.uniforms.uCloudColor.value.copy(p.cloudColor).lerp(grey, 0.35 * w.grey);
+      sky.uniforms.uFlash.value = flash;
       sky.uniforms.uTop.value.copy(p.skyTop);
       sky.uniforms.uHorizon.value.copy(p.skyHorizon);
       sky.uniforms.uSunDir.value.copy(p.sunPos).normalize();
@@ -799,21 +911,30 @@ export function buildCity(scene) {
       sky.uniforms.uStars.value = p.stars;
       const bu = buildings.uniforms;
       bu.uSunDir.value.copy(p.sunPos).normalize();
-      bu.uSunColor.value.copy(p.sunColor).multiplyScalar(p.sunI * 0.22);
-      bu.uAmbient.value.copy(p.cityAmbient);
+      bu.uSunColor.value.copy(p.sunColor).multiplyScalar(p.sunI * 0.22 * w.sun);
+      bu.uAmbient.value.copy(p.cityAmbient).lerp(grey, 0.5 * w.grey).multiplyScalar(0.55 + 0.45 * w.sky);
+      bu.uFogDensity.value = w.fog;
+      bu.uWet.value = w.wet;
+      bu.uSnow.value = w.white;
+      bu.uFlash.value = flash;
       bu.uNight.value = p.night;
       bu.uSky.value.copy(p.skyHorizon);
       bu.uSkyTop.value.copy(p.skyTop);
       bu.uFogColor.value.copy(p.skyHorizon);
       scene.fog.color.copy(p.skyHorizon);
+      scene.fog.density = w.fog;
+      street.weather(w, p.night);
+      falling.apply(w, horizon);
       buildings.beaconUniforms.uNight.value = p.night;
       street.glowUniforms.uOn.value = Math.max(0, p.night * 1.1 - 0.1);
       for (const u of street.lightUniforms) u.uNight.value = p.night;
+      // the painted cumulus belong to fair weather; the deck replaces them
+      const fair = 1 - Math.min(1, Math.max(0, (w.cover - 0.3) / 0.5));
       for (const m of clouds.mats) {
         m.color.copy(p.cloudColor);
-        m.opacity = p.cloudOpacity * m.userData.base;
+        m.opacity = p.cloudOpacity * m.userData.base * fair;
       }
-      birds.group.visible = p.night < 0.6;
+      birds.group.visible = p.night < 0.6 && w.rain < 0.2 && w.snow < 0.2;
     },
     update(t, dt) {
       sky.uniforms.uTime.value = t;
@@ -821,6 +942,7 @@ export function buildCity(scene) {
       buildings.beaconUniforms.uTime.value = t;
       street.update(dt);
       birds.update(t, dt);
+      if (weather) falling.update(t, dt, weather);
       for (const c of clouds.group.children) {
         c.position.z += c.userData.speed * dt;
         if (c.position.z > 280) c.position.z = -280;

@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { translucent } from "../lib/leaf.js";
 
 const loader = new GLTFLoader();
 const cache = new Map();
@@ -30,7 +31,11 @@ export async function model(id, { variant = null, height = null, scale = 1 } = {
     if (o.isMesh) {
       o.castShadow = true;
       o.receiveShadow = true;
-      if (o.material) o.material.envMapIntensity = 0.8;
+      if (o.material) {
+        o.material.envMapIntensity = 0.8;
+        // foliage lets the sun through
+        if (/leaves|anthurium|calathea/.test(o.material.name) || o.material.alphaTest > 0) translucent(o.material);
+      }
     }
   });
   const box = new THREE.Box3().setFromObject(src);

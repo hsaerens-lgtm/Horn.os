@@ -13,14 +13,17 @@ import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUnifo
 import { roundedBox, between } from "../lib/shapes.js";
 import { mergeParts, at } from "../lib/merge.js";
 import { plant } from "../lib/plants.js";
-import { buildCat, buildClock } from "./props.js";
+import { buildClock } from "./props.js";
+import { buildCat } from "./cat.js";
 import { buildGuitar } from "./guitar.js";
 import { model, planter } from "./models.js";
 import { shelfBooks } from "./books.js";
 import { hangingPlant } from "./hanging.js";
 import { buildKeyboard, buildMouse, buildMug, buildDeskMat } from "./deskobjects.js";
 import { PHASES, PRESETS, phaseFor, mixPreset } from "./daycycle.js";
+import { WEATHERS, WEATHER, mixWeather, glassMaterial } from "./weather.js";
 import { buildCity } from "./city.js";
+import { buildSpeaker, buildLightBar, buildTower, buildMushroomLamp } from "./details.js";
 
 /* ------------------------------------------------------------------ *
  *  Dimensions (metres)
@@ -33,7 +36,7 @@ const OS_PX = { w: 1280, h: 800 };
 const TOP = DESK.y + DESK.t / 2;
 const SCREEN_POS = new THREE.Vector3(DESK.x, TOP + 0.335, DESK.z - 0.13);
 
-const WIDE = { pos: new THREE.Vector3(0.9, 1.46, 0.95), target: new THREE.Vector3(-0.9, 1.0, -1.5) };
+const WIDE = { pos: new THREE.Vector3(0.9, 1.46, 0.98), target: new THREE.Vector3(-0.82, 1.0, -1.5) };
 
 /* ------------------------------------------------------------------ *
  *  Small helpers
@@ -108,13 +111,53 @@ const plasterTex = canvasTexture(
   { srgb: false, repeat: [3, 2] },
 );
 
+// Soft cloudy patches, lighter and darker, over whatever is already painted.
+// They are drawn as flat ellipses on a small canvas and scaled up, which blurs
+// them: stacking hundreds of canvas gradients instead leaves the browser's
+// gradient dither visible as a fine grid.
+function clouds(g, w, h, seed, { count = 420, depth = 0.07, light = "255,246,232", dark = "96,58,36", size = 1 } = {}) {
+  const k = 8;
+  const c = document.createElement("canvas");
+  c.width = Math.ceil(w / k);
+  c.height = Math.ceil(h / k);
+  const s = c.getContext("2d");
+  const r = seeded(seed);
+  for (let i = 0; i < count; i++) {
+    const isLight = r() < 0.5;
+    const a = depth * (0.35 + r() * 0.65) * (isLight ? 1 : 0.8);
+    s.fillStyle = `rgba(${isLight ? light : dark},${a.toFixed(3)})`;
+    s.beginPath();
+    s.ellipse(r() * c.width, r() * c.height, ((40 + r() * 150) * size) / k, ((20 + r() * 75) * size) / k, (r() - 0.5) * 1.4, 0, Math.PI * 2);
+    s.fill();
+  }
+  g.save();
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(c, 0, 0, w, h);
+  g.restore();
+}
+
+// Limewash: a base colour brushed on in big soft strokes, the way a mineral
+// paint dries. One canvas per wall, no tiling.
+function limewash(base, seed, { depth = 0.07, strokes = 420, dark = "96,58,36" } = {}) {
+  return canvasTexture(1024, 640, (g, w, h) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    clouds(g, w, h, seed, { count: strokes, depth, dark });
+  });
+}
+
 /* ------------------------------------------------------------------ *
  *  Materials
  * ------------------------------------------------------------------ */
+const wallMat = (base, seed, opts) =>
+  new THREE.MeshStandardMaterial({ map: limewash(base, seed, opts), roughness: 0.94, roughnessMap: plasterTex });
 const M = {
-  wall: new THREE.MeshStandardMaterial({ color: 0xf1ebe0, roughness: 0.94, roughnessMap: plasterTex, bumpMap: plasterTex, bumpScale: 0.6 }),
-  ceiling: new THREE.MeshStandardMaterial({ color: 0xf6f2ea, roughness: 0.95 }),
-  skirting: new THREE.MeshStandardMaterial({ color: 0xe9e2d4, roughness: 0.6 }),
+  // warm cream on three walls, a clay limewash behind the desk
+  wall: wallMat("#f6e8d2", 21, { depth: 0.035, dark: "170,130,96" }),
+  wallAccent: wallMat("#dfae90", 23, { depth: 0.05, dark: "150,96,70" }),
+  ceiling: new THREE.MeshStandardMaterial({ color: 0xf8efe0, roughness: 0.95 }),
+  skirting: new THREE.MeshStandardMaterial({ color: 0xf1e6d3, roughness: 0.6 }),
   steel: new THREE.MeshStandardMaterial({ color: 0x1d1f21, roughness: 0.42, metalness: 0.6 }),
   graphite: new THREE.MeshStandardMaterial({ color: 0x232427, roughness: 0.35, metalness: 0.45 }),
   alu: new THREE.MeshStandardMaterial({ color: 0xb9bcc0, roughness: 0.3, metalness: 0.9 }),
@@ -130,7 +173,14 @@ const M = {
 // The veneer scan is a grey-stained wood; the colour multiplies it into oak or walnut.
 const OAK = () => pbr("american_walnut_veneer", [1.5, 1], { color: 0xffd9a8 });
 const WALNUT = () => pbr("american_walnut_veneer", [1.5, 1], { color: 0xc98d5e });
-const OAK_FLOOR = () => pbr("herringbone_parquet", [2.2, 2.4], { color: 0xf4e6d2 });
+// The parquet scan's roughness channel is noisy enough that the window's
+// reflection broke into white streaks; an even satin finish reflects it softly.
+const OAK_FLOOR = () => {
+  const m = pbr("herringbone_parquet", [2.2, 2.4], { color: 0xffe2c0, rough: 0.58 });
+  m.roughnessMap = null;
+  m.normalScale.set(0.7, 0.7);
+  return m;
+};
 
 /* ------------------------------------------------------------------ *
  *  The room shell
@@ -160,7 +210,7 @@ function buildRoom(scene) {
   };
 
   // Back wall (behind the desk), right wall, front wall.
-  box(W + 2 * T, h, T, (x0 + x1) / 2, h / 2, z0 - T / 2);
+  box(W + 2 * T, h, T, (x0 + x1) / 2, h / 2, z0 - T / 2, M.wallAccent);
   box(T, h, D, x1 + T / 2, h / 2, (z0 + z1) / 2);
   box(W + 2 * T, h, T, (x0 + x1) / 2, h / 2, z1 + T / 2);
 
@@ -194,21 +244,22 @@ function buildRoom(scene) {
   bar(0.05, fw, wz, WIN.y1 - fw / 2, (WIN.z0 + WIN.z1) / 2);
   bar(0.05, 0.03, wz, WIN.y1 - 0.5, (WIN.z0 + WIN.z1) / 2);
   for (let i = 0; i <= 3; i++) bar(0.05, oh, i === 0 || i === 3 ? fw : 0.03, midY, WIN.z0 + (i / 3) * wz + (i === 0 ? fw / 2 : i === 3 ? -fw / 2 : 0));
+  const glass = glassMaterial();
   for (let i = 0; i < 3; i++) {
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(wz / 3, oh), M.glass);
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(wz / 3, oh), glass.material);
     g.rotation.y = Math.PI / 2;
     g.position.set(fx, midY, WIN.z0 + ((i + 0.5) / 3) * wz);
+    g.userData.kind = "window";
     frame.add(g);
   }
   scene.add(frame);
 
   // A deep wooden sill, where the cat will sleep.
-  const sill = mesh(roundedBox(0.3, 0.035, wz + 0.1, 0.006), WALNUT());
-  sill.position.set(x0 + 0.1, WIN.y0 - 0.0175 + 0.001, (WIN.z0 + WIN.z1) / 2);
+  const sill = mesh(roundedBox(0.38, 0.035, wz + 0.1, 0.006), WALNUT());
+  sill.position.set(x0 + 0.14, WIN.y0 - 0.0175 + 0.001, (WIN.z0 + WIN.z1) / 2);
   scene.add(sill);
 
-  // Outside: a painted sky with a tree line and a few far buildings.
-  return { sill };
+  return { sill, glass };
 }
 
 /* ------------------------------------------------------------------ *
@@ -317,6 +368,26 @@ function buildDesk(scene) {
   screen.name = "screen";
   mon.add(screen);
 
+  // A light bar hooked over the top of the screen.
+  const bar = buildLightBar(0.44);
+  bar.group.position.set(0, SCREEN.h / 2 + bez + 0.011, 0.006);
+  mon.add(bar.group);
+
+  // A pair of walnut speakers either side of the monitor, toed in.
+  const speakerWood = WALNUT();
+  for (const s of [-1, 1]) {
+    const sp = buildSpeaker(speakerWood);
+    sp.position.set(s * 0.41, TOP, -0.2);
+    sp.rotation.y = s * -0.3;
+    group.add(sp);
+  }
+
+  // The PC itself, under the desk on the right, its glass side to the room.
+  const tower = buildTower();
+  tower.group.position.set(0.5, 0, -0.1);
+  tower.group.rotation.y = -Math.PI / 2 + 0.1;
+  group.add(tower.group);
+
   // A felt mat under a mechanical keyboard and a sculpted mouse.
   const deskMat = buildDeskMat(0.8, 0.33);
   deskMat.position.set(0.1, TOP, 0.15);
@@ -359,7 +430,7 @@ function buildDesk(scene) {
   lampLight.target = lampTarget;
   group.add(lamp);
 
-  return { group, screen, lampLight, lampTarget, bulb, lamp, top, legs, mug };
+  return { group, screen, lampLight, lampTarget, bulb, lamp, top, legs, mug, bar, tower };
 }
 
 // A board whose grain runs along its longest side, at a real scale (one
@@ -424,30 +495,155 @@ function buildShelf(scene) {
   g.add(shelfBooks(top(1), 0.05, R, [{ kind: "gap", width: 0.22 }, { kind: "row", width: 0.2, type: "paperback", lean: true }], 12));
   g.add(shelfBooks(top(2), L, R, [{ kind: "row", width: 0.42, lean: true }, { kind: "gap", width: 0.1 }, { kind: "stack", type: "hardback", count: 3 }, { kind: "row", type: "paperback", width: 0.2 }], 13));
   g.add(shelfBooks(top(3), L, R, [{ kind: "stack", type: "paperback", count: 5 }, { kind: "gap", width: 0.06 }, { kind: "row", width: 0.36, type: "paperback" }, { kind: "gap", width: 0.2 }, { kind: "row", width: 0.2, type: "hardback", lean: true }], 14));
+  // A mushroom lamp on top, at the end nearest the desk.
+  const lamp = buildMushroomLamp();
+  lamp.group.position.set(-0.33, H, 0.02);
+  g.add(lamp.group);
   scene.add(g);
-  return { group: g, shelfY };
+  return { group: g, shelfY, lamp };
 }
 
 function buildRug(scene) {
-  const tex = canvasTexture(1024, 1024, (g, w, h) => {
-    g.fillStyle = "#d9cdb6";
+  // A hand-woven wool rug: a cream ground with a diamond lattice, bands in the
+  // print's own colours at both ends, and a fringe. The weave is drawn thread
+  // by thread so the pile catches the light instead of reading as a flat fill.
+  const RW = 2.5;
+  const RD = 1.8;
+  const PX = 1400;
+  const PY = Math.round((PX * RD) / RW);
+  const CLAY = "#ab5a42";
+  const MUSTARD = "#cb9a42";
+  const TEAL = "#2b625c";
+  const INK = "#3a2f2a";
+  const paint = (g, w, h) => {
+    g.fillStyle = "#e6d5b8";
     g.fillRect(0, 0, w, h);
-    g.strokeStyle = "rgba(90,80,60,0.35)";
-    g.lineWidth = 10;
-    g.strokeRect(40, 40, w - 80, h - 80);
-    g.lineWidth = 3;
-    g.strokeRect(70, 70, w - 140, h - 140);
     const r = seeded(3);
-    for (let i = 0; i < 40000; i++) {
-      const v = 180 + r() * 40;
-      g.fillStyle = `rgba(${v},${v - 10},${v - 30},0.18)`;
-      g.fillRect(r() * w, r() * h, 2, 2);
+    // uneven dye in the ground
+    clouds(g, w, h, 3, { count: 160, depth: 0.16, light: "255,244,222", dark: "170,130,90", size: 0.9 });
+    // bands at both short ends
+    const band = (x, bw, col) => {
+      g.fillStyle = col;
+      g.fillRect(x, 0, bw, h);
+      g.fillRect(w - x - bw, 0, bw, h);
+    };
+    band(26, 46, CLAY);
+    band(84, 14, INK);
+    band(110, 30, MUSTARD);
+    band(152, 10, INK);
+    band(174, 38, TEAL);
+    // a row of small triangles inside the bands
+    const tri = (cx, dir) => {
+      for (let y = 0; y < h; y += 44) {
+        g.beginPath();
+        g.moveTo(cx, y + 6);
+        g.lineTo(cx + dir * 30, y + 22);
+        g.lineTo(cx, y + 38);
+        g.closePath();
+        g.fill();
+      }
+    };
+    g.fillStyle = CLAY;
+    tri(226, 1);
+    tri(w - 226, -1);
+    // the field: a lattice of diamonds, some filled
+    const x0 = 290;
+    const x1 = w - 290;
+    const cols = 7;
+    const rows = 5;
+    const dw = (x1 - x0) / cols;
+    const dh = h / rows;
+    g.lineWidth = 7;
+    g.lineJoin = "round";
+    for (let i = 0; i <= cols; i++) {
+      for (let j = 0; j <= rows; j++) {
+        for (const half of [0, 1]) {
+          const cx = x0 + (i + half * 0.5) * dw;
+          const cy = (j + half * 0.5) * dh;
+          if (cx > x1 + 1) continue;
+          g.strokeStyle = INK;
+          g.save();
+          g.beginPath();
+          g.rect(x0, 0, x1 - x0, h);
+          g.clip();
+          g.beginPath();
+          g.moveTo(cx, cy - dh / 2);
+          g.lineTo(cx + dw / 2, cy);
+          g.lineTo(cx, cy + dh / 2);
+          g.lineTo(cx - dw / 2, cy);
+          g.closePath();
+          g.stroke();
+          const k = r();
+          if (k < 0.55) {
+            g.fillStyle = k < 0.2 ? CLAY : k < 0.38 ? MUSTARD : TEAL;
+            const s = 0.2 + r() * 0.12;
+            g.beginPath();
+            g.moveTo(cx, cy - dh * s);
+            g.lineTo(cx + dw * s, cy);
+            g.lineTo(cx, cy + dh * s);
+            g.lineTo(cx - dw * s, cy);
+            g.closePath();
+            g.fill();
+          }
+          g.restore();
+        }
+      }
+    }
+    // the weave: short threads along the warp, lighter and darker
+    for (let i = 0; i < 90000; i++) {
+      g.fillStyle = r() < 0.5 ? "rgba(255,250,238,0.10)" : "rgba(60,40,24,0.09)";
+      g.fillRect(r() * w, r() * h, 5 + r() * 9, 1.5);
+    }
+  };
+  const tex = canvasTexture(PX, PY, paint);
+  // the pile, as a bump: rows of knots
+  const bump = canvasTexture(
+    256,
+    256,
+    (g, w, h) => {
+      g.fillStyle = "#777";
+      g.fillRect(0, 0, w, h);
+      const r = seeded(4);
+      for (let y = 0; y < h; y += 4) {
+        for (let x = 0; x < w; x += 4) {
+          const v = 90 + Math.floor(r() * 110);
+          g.fillStyle = `rgb(${v},${v},${v})`;
+          g.fillRect(x + (y % 8 ? 2 : 0), y, 3, 3);
+        }
+      }
+    },
+    { srgb: false, repeat: [28, 20] },
+  );
+  const wool = new THREE.MeshStandardMaterial({ map: tex, bumpMap: bump, bumpScale: 1.4, roughness: 1 });
+  const cx = DESK.x + 0.45;
+  const cz = DESK.z + 1.22;
+  const rug = mesh(roundedBox(RW, 0.014, RD, 0.006), wool, { cast: false });
+  // the top face takes the whole drawing; the thin edge just smears its border
+  const uv = rug.geometry.attributes.uv;
+  const pos = rug.geometry.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / RW + 0.5, 0.5 - pos.getZ(i) / RD);
+  rug.position.set(cx, 0.007, cz);
+  scene.add(rug);
+  // fringe: loose cream threads past both ends
+  const fringeTex = canvasTexture(64, 512, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const r = seeded(6);
+    for (let y = 2; y < h; y += 5) {
+      g.strokeStyle = `rgba(${236 + r() * 14},${222 + r() * 14},${196 + r() * 16},1)`;
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.moveTo(0, y);
+      g.quadraticCurveTo(w * 0.5, y + (r() - 0.5) * 7, w * (0.7 + r() * 0.3), y + (r() - 0.5) * 9);
+      g.stroke();
     }
   });
-  const rug = mesh(new THREE.PlaneGeometry(2.2, 1.6), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }), { cast: false });
-  rug.rotation.x = -Math.PI / 2;
-  rug.position.set(DESK.x + 0.35, 0.006, DESK.z + 1.05);
-  scene.add(rug);
+  for (const side of [-1, 1]) {
+    const f = mesh(new THREE.PlaneGeometry(0.07, RD - 0.02), new THREE.MeshStandardMaterial({ map: fringeTex, alphaTest: 0.4, roughness: 1 }), { cast: false });
+    f.rotation.x = -Math.PI / 2;
+    if (side < 0) f.rotation.z = Math.PI;
+    f.position.set(cx + side * (RW / 2 + 0.032), 0.004, cz);
+    scene.add(f);
+  }
 }
 
 function buildArt(scene) {
@@ -653,7 +849,7 @@ async function furnish(scene, { desk, shelf, swaying }) {
     inPlanter("anthurium_botany_01", { variant: "a", height: 0.32 }, { r: 0.075, h: 0.11, glaze: "white" }, sillX, sillY, -1.45, 0.3),
     model("potted_plant_04", { height: 0.22 }).then((o) => put(o, sillX, sillY, -1.12, 0.5)),
     // On top of the bookcase, and on its middle shelf.
-    inPlanter("calathea_orbifolia_01", { variant: "a", height: 0.34 }, { r: 0.11, h: 0.15, glaze: "sage" }, 0.72, shelfTop, ROOM.z0 + 0.2, 0.2),
+    inPlanter("calathea_orbifolia_01", { variant: "a", height: 0.34 }, { r: 0.11, h: 0.15, glaze: "sage" }, 1.08, shelfTop, ROOM.z0 + 0.2, 0.2),
     model("ceramic_vase_01", { height: 0.26 }).then((o) => put(o, 0.14, shelf.shelfY[1] + 0.0125, 0, 0, shelf.group)),
     // One encyclopedia set on the middle shelf; the rest are painted spines.
     model("book_encyclopedia_set_01", { scale: 0.85 }).then((o) => put(o, -0.22, shelf.shelfY[1] + 0.0125, 0.02, 0, shelf.group)),
@@ -738,12 +934,182 @@ function buildLights(scene, renderer) {
   glow.position.copy(SCREEN_POS).add(new THREE.Vector3(0, -0.12, 0.4));
   scene.add(glow);
 
-  // At night, a warm LED strip hidden on top of the bookcase.
+  // The mushroom lamp on top of the bookcase.
   const fill = new THREE.PointLight(0xffc98a, 0, 5, 2);
-  fill.position.set(0.95, 1.85, ROOM.z0 + 0.35);
+  fill.position.set(0.62, 2.07, ROOM.z0 + 0.22);
   scene.add(fill);
 
-  return { sun, sky, hemi, glow, fill };
+  // Sunlight landing on the oak floor comes back up warm: one low, unshadowed
+  // light standing in for that bounce, so the walls and the undersides of the
+  // furniture are tinted by the floor instead of by a grey fill.
+  const bounce = new THREE.PointLight(0xffc48a, 0, 5, 1.6);
+  bounce.position.set(-0.7, 0.3, -0.3);
+  scene.add(bounce);
+
+  // LED strips under the bookcase's shelves, an amber bias light behind the
+  // monitor, and the light the fairy lights in the window give off.
+  const shelfLights = [0.78, 1.5].map((y) => {
+    const l = new THREE.PointLight(0xffb774, 0, 1.3, 2);
+    l.position.set(0.95, y, ROOM.z0 + 0.38);
+    scene.add(l);
+    return l;
+  });
+  const bias = new THREE.PointLight(0xff9a55, 0, 1.5, 2);
+  bias.position.copy(SCREEN_POS).add(new THREE.Vector3(0, 0.02, -0.11));
+  scene.add(bias);
+  const stringLight = new THREE.PointLight(0xffb860, 0, 3, 2);
+  stringLight.position.set(ROOM.x0 + 0.25, 1.8, -1.2);
+  scene.add(stringLight);
+
+  return { sun, sky, hemi, glow, fill, bounce, shelfLights, bias, stringLight };
+}
+
+// Fairy lights swagged along the window's transom: a thin wire, a bead of
+// glass every few centimetres, and a soft halo round each one when they are on.
+function buildFairyLights(scene) {
+  const x = ROOM.x0 + 0.035;
+  const y = WIN.y1 - 0.5 + 0.03;
+  const zA = WIN.z0 + 0.05;
+  const zB = WIN.z1 - 0.05;
+  const spans = 5;
+  const pts = [];
+  for (let i = 0; i < spans; i++) {
+    const a = zA + ((zB - zA) * i) / spans;
+    const b = zA + ((zB - zA) * (i + 1)) / spans;
+    const sag = 0.09 + (i % 2) * 0.035;
+    for (let k = 0; k < (i === spans - 1 ? 9 : 8); k++) {
+      const t = k / 8;
+      pts.push(new THREE.Vector3(x + 0.012 * Math.sin(t * Math.PI), y - sag * 4 * t * (1 - t), a + (b - a) * t));
+    }
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  scene.add(mesh(new THREE.TubeGeometry(curve, 220, 0.0016, 5, false), new THREE.MeshStandardMaterial({ color: 0x2c3a2e, roughness: 0.7 }), { cast: false, receive: false }));
+  const n = Math.floor(curve.getLength() / 0.085);
+  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff3dd, roughness: 0.25, emissive: 0xffb04e, emissiveIntensity: 0 });
+  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0095, 10, 8), bulbMat, n);
+  const halo = new Float32Array(n * 3);
+  const m4 = new THREE.Matrix4();
+  for (let i = 0; i < n; i++) {
+    const p = curve.getPointAt((i + 0.5) / n);
+    p.y -= 0.012;
+    bulbs.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z));
+    halo.set([p.x + 0.004, p.y, p.z], i * 3);
+  }
+  bulbs.castShadow = false;
+  scene.add(bulbs);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(halo, 3));
+  const dot = canvasTexture(64, 64, (g) => {
+    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, "rgba(255,255,255,1)");
+    grd.addColorStop(0.25, "rgba(255,255,255,0.45)");
+    grd.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 64, 64);
+  });
+  const haloMat = new THREE.PointsMaterial({ size: 0.13, map: dot, transparent: true, opacity: 0, depthWrite: false, color: 0xffa94a, blending: THREE.AdditiveBlending });
+  const halos = new THREE.Points(geo, haloMat);
+  halos.visible = false;
+  scene.add(halos);
+  return {
+    set(k) {
+      bulbMat.emissiveIntensity = k * 3.2;
+      haloMat.opacity = k * 0.55;
+      halos.visible = k > 0.01;
+    },
+  };
+}
+
+// Sunbeams: the light of each window bay made visible in the room's air. Each
+// bay is a sheaf of thin translucent sheets running from the glass along the
+// sun's direction to the floor; the shader places them, so they turn with the
+// sun, and they add up to a soft volume from wherever the camera stands.
+function buildShafts(scene) {
+  const pos = [];
+  const along = [];
+  const across = [];
+  const idx = [];
+  const quad = (a, b) => {
+    // a and b are points on the glass; the sheet runs from them along the sun
+    const base = pos.length / 3;
+    for (const [p, v] of [
+      [a, 0],
+      [b, 1],
+    ]) {
+      for (const t of [0, 1]) {
+        pos.push(...p);
+        along.push(t);
+        across.push(v);
+      }
+    }
+    idx.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+  };
+  const x = ROOM.x0 + 0.01;
+  const wz = WIN.z1 - WIN.z0;
+  const y0 = WIN.y0 + 0.06;
+  const y1 = WIN.y1 - 0.06;
+  for (let bay = 0; bay < 3; bay++) {
+    const za = WIN.z0 + (bay / 3) * wz + 0.04;
+    const zb = WIN.z0 + ((bay + 1) / 3) * wz - 0.04;
+    for (let k = 0; k < 9; k++) {
+      const z = za + ((k + 0.5) / 9) * (zb - za);
+      quad([x, y0, z], [x, y1, z]); // upright sheets
+    }
+    for (let k = 0; k < 7; k++) {
+      const y = y0 + ((k + 0.5) / 7) * (y1 - y0);
+      quad([x, y, za], [x, y, zb]); // level sheets
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("aAlong", new THREE.Float32BufferAttribute(along, 1));
+  geo.setAttribute("aAcross", new THREE.Float32BufferAttribute(across, 1));
+  geo.setIndex(idx);
+  const uniforms = { uDir: { value: new THREE.Vector3(1, -0.5, 0) }, uColor: { value: new THREE.Color(0xffe0b0) }, uStrength: { value: 0 }, uTime: { value: 0 } };
+  const shafts = new THREE.Mesh(
+    geo,
+    new THREE.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      premultipliedAlpha: true,
+      vertexShader: /* glsl */ `
+        attribute float aAlong, aAcross;
+        uniform vec3 uDir;
+        varying float vAlong, vAcross;
+        varying vec3 vWorld;
+        void main() {
+          // as far as the floor, or the far wall when the sun is low
+          float reach = min(position.y / max(-uDir.y, 0.04), 5.2 / max(uDir.x, 0.2));
+          vec3 p = position + uDir * (reach * aAlong);
+          vAlong = aAlong;
+          vAcross = aAcross;
+          vWorld = p;
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uStrength, uTime;
+        varying float vAlong, vAcross;
+        varying vec3 vWorld;
+        void main() {
+          float soft = smoothstep(0.0, 0.2, vAcross) * smoothstep(1.0, 0.8, vAcross);
+          float fade = smoothstep(0.0, 0.18, vAlong) * pow(1.0 - vAlong, 1.2);
+          // the air is not even: slow drifts of dust
+          float drift = 0.75 + 0.25 * sin(vWorld.y * 7.0 + vWorld.z * 5.0 + uTime * 0.25) * sin(vWorld.x * 4.0 - uTime * 0.17);
+          // alpha stays 0: the beams add light without closing the hole the
+          // monitor's screen leaves in the canvas for Horn.os
+          gl_FragColor = vec4(uColor * (uStrength * soft * fade * drift * 0.011), 0.0);
+        }`,
+    }),
+  );
+  shafts.frustumCulled = false;
+  shafts.renderOrder = 5;
+  shafts.raycast = () => {};
+  scene.add(shafts);
+  return uniforms;
 }
 
 function buildDust(scene) {
@@ -776,13 +1142,13 @@ function buildDust(scene) {
 /* ------------------------------------------------------------------ *
  *  The scene
  * ------------------------------------------------------------------ */
-export function createOffice({ container, osElement, onFocus = () => {}, onWide = () => {}, onPhase = () => {}, phase: initialPhase = phaseFor(new Date()) }) {
+export function createOffice({ container, osElement, onFocus = () => {}, onWide = () => {}, onPhase = () => {}, phase: initialPhase = phaseFor(new Date()), weather: pinnedWeather = undefined }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = THREE.NeutralToneMapping; // keeps colour in the highlights; ACES greyed the sunlit walls
   renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.className = "webgl";
@@ -797,7 +1163,7 @@ export function createOffice({ container, osElement, onFocus = () => {}, onWide 
   scene.background = new THREE.Color(0xf1ebe0);
   const cssScene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.08, 900);
+  const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.08, 900);
   camera.position.copy(WIDE.pos);
   const lookAt = WIDE.target.clone();
   camera.lookAt(lookAt);
@@ -810,11 +1176,13 @@ export function createOffice({ container, osElement, onFocus = () => {}, onWide 
   const swaying = buildPlants(scene, { sill: room.sill, shelf });
   const lights = buildLights(scene, renderer);
   const dust = buildDust(scene);
+  const shafts = buildShafts(scene);
+  const fairy = buildFairyLights(scene);
   const city = buildCity(scene);
 
   // The cat asleep on the sill, in the sun.
   const cat = buildCat();
-  cat.group.position.set(ROOM.x0 + 0.1, WIN.y0 + 0.001, -0.62);
+  cat.group.position.set(ROOM.x0 + 0.145, WIN.y0 + 0.001, -0.62);
   cat.group.rotation.y = 0.15;
   scene.add(cat.group);
 
@@ -829,33 +1197,93 @@ export function createOffice({ container, osElement, onFocus = () => {}, onWide 
   wallClock.group.position.set(DESK.x - 0.62, 1.9, ROOM.z0 + 0.012);
   scene.add(wallClock.group);
 
-  /* --- the day cycle --- */
+  /* --- the day cycle and the weather --- */
+  // The look of the room at any moment is a phase of the day bent by a weather,
+  // plus what moves by itself: clouds crossing the sun, the sun creeping, a
+  // flash of lightning, headlights passing at night.
   let currentNight = 0;
   const SUN_TARGET = lights.sun.target.position.clone();
-  function applyPreset(p) {
+  const SKY_GREY = new THREE.Color(0xbcc6d4);
+  const FLASH = new THREE.Color(0xcfdcff);
+  const up = (a, b) => Math.max(a, b);
+  const tmpColor = new THREE.Color();
+  const sunDir = new THREE.Vector3();
+  function applyLook(p, w, t) {
+    const flash = city.falling.flash;
+    // clouds crossing the sun: most felt when the sky is half covered
+    const broken = 4 * w.cover * (1 - w.cover);
+    const passing = 1 - (0.12 + 0.5 * broken) * (0.5 + 0.5 * Math.sin(t * 0.11 + Math.sin(t * 0.043) * 2.3)) * (1 - p.night);
+    const sunI = p.sunI * w.sun * passing;
+    // the room wants its lamps when the day is dark
+    const gloom = w.gloom * (1 - 0.3 * p.night);
+
     lights.sun.color.copy(p.sunColor);
-    lights.sun.intensity = p.sunI;
+    lights.sun.intensity = sunI + flash * 2.2;
+    if (flash > 0.02) lights.sun.color.lerp(FLASH, Math.min(1, flash * 1.5));
+    // the sun is never quite still, so its shadows creep
     lights.sun.position.copy(p.sunPos);
+    lights.sun.position.z += Math.sin(t * 0.021) * 0.45;
+    lights.sun.position.y += Math.sin(t * 0.017 + 1.3) * 0.16;
     lights.sun.target.position.copy(SUN_TARGET);
-    lights.hemi.color.copy(p.hemiSky);
+    lights.hemi.color.copy(p.hemiSky).lerp(SKY_GREY, w.grey * 0.6);
     lights.hemi.groundColor.copy(p.hemiGround);
-    lights.hemi.intensity = p.hemiI;
-    scene.environmentIntensity = p.env;
-    lights.sky.color.copy(p.skyLightColor);
-    lights.sky.intensity = p.skyLightI;
-    desk.lampLight.intensity = p.lampI;
-    desk.bulb.material.emissiveIntensity = p.bulb * 2.5;
-    if (desk.bulbExtra) desk.bulbExtra.emissiveIntensity = p.bulb * 2.5;
-    lights.glow.intensity = p.glowI;
-    lights.fill.intensity = p.fillI;
-    dust.material.opacity = p.dust;
-    renderer.toneMappingExposure = p.exposure;
+    lights.hemi.intensity = p.hemiI * (0.72 + 0.28 * w.sky) + flash * 0.5;
+    scene.environmentIntensity = p.env * (1 - 0.25 * gloom);
+    lights.sky.color.copy(p.skyLightColor).lerp(tmpColor.copy(SKY_GREY).multiplyScalar(0.35 + 0.65 * (1 - p.night)), w.grey * 0.8);
+    lights.sky.intensity = p.skyLightI * w.sky * (0.92 + 0.08 * passing) + flash * 5;
+    if (flash > 0.02) lights.sky.color.lerp(FLASH, Math.min(1, flash * 1.5));
+
+    const lamp = up(p.lampI, gloom * 4.2);
+    desk.lampLight.intensity = lamp;
+    const bulb = up(p.bulb, Math.min(1, gloom * 1.7));
+    desk.bulb.material.emissiveIntensity = bulb * 2.5;
+    if (desk.bulbExtra) desk.bulbExtra.emissiveIntensity = bulb * 2.5;
+    lights.glow.intensity = up(p.glowI, 0.35 + gloom * 0.3);
+    lights.fill.intensity = up(p.fillI, gloom * 0.9);
+    shelf.lamp.opal.emissiveIntensity = Math.min(1, lights.fill.intensity) * 1.5;
+    desk.bar.glow.emissiveIntensity = bulb * 2.4;
+    desk.tower.update(t, Math.max(p.night, gloom));
+    for (const l of lights.shelfLights) l.intensity = up(p.shelfI, gloom * 0.7);
+    lights.bias.intensity = up(p.biasI, gloom * 0.5);
+    const string = up(p.stringI, Math.min(1, Math.max(0, (gloom - 0.15) / 0.35)));
+    lights.stringLight.intensity = string * 0.5;
+    fairy.set(string * (0.94 + 0.06 * Math.sin(t * 2.3)));
+
+    // the floor's warm bounce follows the sun; at night the same light is the
+    // sweep of a car's headlights across the ceiling
+    lights.bounce.color.copy(p.bounceColor);
+    lights.bounce.intensity = p.bounceI * w.sun * passing;
+    lights.bounce.position.set(-0.7, 0.3, -0.3);
+    if (p.night > 0.6) {
+      const k = (t % 17) / 2.6; // one car every 17 seconds, 2.6 seconds to pass
+      if (k < 1) {
+        lights.bounce.color.set(0xdfe6ff);
+        lights.bounce.intensity = Math.sin(k * Math.PI) * 0.55 * (p.night - 0.6) * 2.5;
+        lights.bounce.position.set(ROOM.x0 + 0.5, 2.35, 1.2 - k * 3.6);
+      }
+    }
+
+    dust.material.opacity = p.dust * w.sun * passing;
+    renderer.toneMappingExposure = p.exposure * (1 + 0.1 * gloom * (1 - p.night));
     currentNight = p.night;
-    city.apply(p);
+
+    // sunbeams: strongest when the sun is low and the sky is clear
+    sunDir.copy(SUN_TARGET).sub(lights.sun.position).normalize();
+    shafts.uDir.value.copy(sunDir);
+    shafts.uColor.value.copy(p.sunColor);
+    shafts.uStrength.value = sunI * (0.55 + 0.9 * (1 - Math.min(1, -sunDir.y * 2.2))) * (1 - 0.6 * p.night) + flash * 2;
+    shafts.uTime.value = t;
+
+    city.apply(p, w);
+    room.glass.uniforms.uRain.value = w.rain;
+    room.glass.uniforms.uSnow.value = w.white;
+    room.glass.uniforms.uTime.value = t;
+    room.glass.uniforms.uLight.value.copy(city.horizon).lerp(tmpColor.set(0xffd9a0), 0.5 * p.night);
   }
+
   let phase = PHASES.includes(initialPhase) ? initialPhase : "day";
   let phaseTween = null;
-  applyPreset(PRESETS[phase]);
+  let look = PRESETS[phase];
   function setPhase(next, ms = 2500) {
     if (!PHASES.includes(next) || next === phase) return;
     phaseTween = { from: phase, to: next, t0: performance.now(), ms };
@@ -865,6 +1293,27 @@ export function createOffice({ container, osElement, onFocus = () => {}, onWide 
   function nextPhase() {
     setPhase(PHASES[(PHASES.indexOf(phase) + 1) % PHASES.length]);
   }
+
+  // The weather drifts by itself, fair more often than foul, unless the page
+  // pinned one or the visitor asked for calm; a click on the window moves it on.
+  const SEQUENCE = ["clear", "cloudy", "rain", "storm", "rain", "cloudy", "clear", "snow"];
+  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  let weather = WEATHERS.includes(pinnedWeather) ? pinnedWeather : "clear";
+  let weatherTween = null;
+  let sky = WEATHER[weather];
+  let step = SEQUENCE.indexOf(weather);
+  let auto = !WEATHERS.includes(pinnedWeather) && !calm;
+  let nextChange = 55;
+  function setWeather(next, ms = 9000) {
+    if (!WEATHERS.includes(next) || next === weather) return;
+    weatherTween = { from: sky, to: WEATHER[next], t0: performance.now(), ms };
+    weather = next;
+  }
+  function nextWeather(ms) {
+    step = (step + 1) % SEQUENCE.length;
+    setWeather(SEQUENCE[step], ms);
+  }
+  applyLook(look, sky, 0);
 
   // Horn.os on the monitor.
   osElement.style.width = `${OS_PX.w}px`;
@@ -929,6 +1378,10 @@ export function createOffice({ container, osElement, onFocus = () => {}, onWide 
     const what = pick(e);
     if (what === "screen") focus();
     else if (what === "clock") nextPhase();
+    else if (what === "window") {
+      nextWeather(5000);
+      nextChange = clock.getElapsedTime() + 80;
+    }
     else if (what === "cat") cat.poke(performance.now());
   });
 
@@ -986,10 +1439,25 @@ export function createOffice({ container, osElement, onFocus = () => {}, onWide 
     const now = performance.now();
     if (phaseTween) {
       const k = Math.min(1, (now - phaseTween.t0) / phaseTween.ms);
-      const w = ease(k);
-      applyPreset(mixPreset(PRESETS[phaseTween.from], PRESETS[phaseTween.to], w));
-      if (k === 1) phaseTween = null;
+      look = mixPreset(PRESETS[phaseTween.from], PRESETS[phaseTween.to], ease(k));
+      if (k === 1) {
+        look = PRESETS[phaseTween.to];
+        phaseTween = null;
+      }
     }
+    if (weatherTween) {
+      const k = Math.min(1, (now - weatherTween.t0) / weatherTween.ms);
+      sky = mixWeather(weatherTween.from, weatherTween.to, ease(k));
+      if (k === 1) {
+        sky = weatherTween.to;
+        weatherTween = null;
+      }
+    }
+    if (auto && t > nextChange) {
+      nextWeather(14000);
+      nextChange = t + 70 + ((t * 3.1) % 50);
+    }
+    applyLook(look, sky, t);
     cat.update(t, now);
     desk.mug.update(t, camera, 1 - currentNight * 0.5);
     city.update(t, Math.min(0.05, t - (lastT ?? t)));
@@ -1013,8 +1481,18 @@ export function createOffice({ container, osElement, onFocus = () => {}, onWide 
     wide,
     setPhase,
     nextPhase,
+    /** Pins a weather: it stops changing by itself. */
+    setWeather(next, ms) {
+      auto = false;
+      step = Math.max(0, SEQUENCE.indexOf(next));
+      setWeather(next, ms);
+    },
+    nextWeather,
     get phase() {
       return phase;
+    },
+    get weather() {
+      return weather;
     },
     get mode() {
       return mode;

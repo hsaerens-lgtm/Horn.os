@@ -55,6 +55,8 @@ async function start3D() {
     container: stage,
     osElement,
     phase: ["day", "sunset", "night"].includes(forcedPhase) ? forcedPhase : undefined,
+    // ?weather=rain pins the weather (and stops it changing by itself)
+    weather: params.get("weather") ?? undefined,
     // Horn.os goes dark with the room at night.
     onPhase(phase) {
       if (!forced) os?.setTheme(phase === "night" ? "dark" : "light");

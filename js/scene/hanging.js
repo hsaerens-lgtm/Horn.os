@@ -3,6 +3,7 @@
 // centimetres, smaller towards the tip.
 
 import * as THREE from "three";
+import { translucent } from "../lib/leaf.js";
 import { mergeParts } from "../lib/merge.js";
 import { between } from "../lib/shapes.js";
 import { planter } from "./models.js";
@@ -87,7 +88,7 @@ const CORD_MAT = new THREE.MeshStandardMaterial({ color: 0xdccdb0, roughness: 0.
  */
 export function hangingPlant({ seed = 1, glaze = "white", vines = 11, length = 0.9, drop = 0.55, potR = 0.09, potH = 0.11 } = {}) {
   LEAF ??= leafGeometry();
-  LEAF_MAT ??= new THREE.MeshStandardMaterial({ map: leafTexture(), side: THREE.DoubleSide, roughness: 0.5 });
+  LEAF_MAT ??= translucent(new THREE.MeshStandardMaterial({ map: leafTexture(), side: THREE.DoubleSide, roughness: 0.5 }));
   const r = seeded(seed);
   const group = new THREE.Group();
 
