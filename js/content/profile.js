@@ -156,11 +156,11 @@ export const profile = {
       status: "Deployed · team leaders & executive team",
       stack: ["Node.js", "React", "SQLite", "Google Drive API", "Render"],
       problem:
-        "Across thousands of Drive files nobody knew which document was current, owned or approved, and AI tools had no governed corpus to read from.",
+        "The company's documents were spread between Google Drive, Confluence and personal files: nobody knew which one was current, owned or approved, and AI tools had no governed corpus to read from.",
       built:
-        "A platform, specified by Horn and built with AI coding agents, with Google Drive as the single source of truth: it segments documents into passages, gives precise, access-aware search with cited sources, and tracks versions, ownership and approval in a registry with an audit log. Three roles — admin, approver, user — with approvers assigned per partner, tag or domain; documents browsed as a partner-then-tag tree; a review date chosen when a document is added, with a reminder when it falls due. An approved document follows its Drive file: a change is re-read and served, and its owner is told. A file the platform cannot read is refused, with a one-click fix for the sharing. Optional model-written answers never alter the retrieved passages.",
+        "A platform, specified by Horn and built with AI coding agents, that brings those documents together as living, AI-ready documentation, validated by a person and checked again over time. Google Drive is the single source of truth: it segments documents into passages, gives precise, access-aware search with cited sources, and tracks versions, ownership and approval in a registry with an audit log. Three roles — admin, approver, user — with approvers assigned per partner, tag or domain; documents browsed as a partner-then-tag tree; a review date chosen when a document is added, with a reminder when it falls due. An approved document follows its Drive file: a change is re-read and served, and its owner is told. A file the platform cannot read is refused, with a one-click fix for the sharing. Optional model-written answers never alter the retrieved passages.",
       result:
-        "In production since October 2026: a living knowledge base for all team leaders and the executive team (30 people), kept current and approved by a dedicated owner, that other AI tools can draw on. The registry was benchmarked at 1,000 and 3,000 documents.",
+        "In production since October 2026: a living knowledge base for all team leaders and the executive team (30 people), kept current and approved by a dedicated owner. The company's internal AI agents read it, so they work from current and correct documentation, and it is used to check whether documents agree with each other and what should change. The registry was benchmarked at 1,000 and 3,000 documents.",
     },
     {
       id: "athena",

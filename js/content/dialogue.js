@@ -346,12 +346,12 @@ export const dialogue = {
       question: "What is Docflow?",
       answer: [
         {
-          p: "Across thousands of Drive files, nobody knew which document was current, who owned it or whether it was approved — and AI tools had no governed corpus to read from.",
+          p: "The company's documents were spread between Google Drive, Confluence and personal files. Nobody knew which one was current, who owned it or whether it was approved — and AI tools had no governed corpus to read from.",
         },
         {
           p: "Horn designed **Docflow** and built it with AI coding agents, with Google Drive as the single source of truth: documents are admitted, versioned and owned, every change is logged, and search answers with cited passages.",
         },
-        { p: "It is used by **all team leaders and the executive team** — 30 people — with a dedicated owner controlling what is current and approved." },
+        { p: "It is used by **all team leaders and the executive team** — 30 people — with a dedicated owner controlling what is current and approved. The company's **internal AI agents read it too**, so they work from documentation that is current and correct, and it shows where documents disagree with each other and what should change." },
         { project: "docflow" },
       ],
       next: ["docflow-how", "more"],
