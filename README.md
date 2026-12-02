@@ -12,9 +12,7 @@ model behind it, so the assistant can never say anything that is not written in
 project notes.
 
 The dock also opens the résumé (with the PDF), the skills, one card per project,
-the contact details, and a bonus: **the D&D table** at [`dnd/`](dnd/), a 3D
-tabletop where the AI models Horn works with are the players and their character
-sheets are his real projects.
+the contact details.
 
 A 3D office — a bright room full of plants, with the day turning to night
 outside the window and Horn.os on the monitor — is being built around it.
@@ -33,12 +31,8 @@ calls).
 ## Tests
 
     npm test                    # content, dialogue graph, typing, inline marks (Node)
-    npm run test:e2e            # Horn.os and the D&D page in Chromium (Playwright)
+    npm run test:e2e            # Horn.os in Chromium (Playwright)
     npm run shots:os            # screenshots into test/out/
-
-The `dnd:*` scripts (`dnd:shots`, `dnd:bench:*`) talk to the D&D page over
-HTTP, so they need `npm run serve` running on `:4330` in another terminal
-first.
 
 Editing the dialogue: keep 1–4 questions per answer and never point `next` at
 `root` — `npm test` fails on dead ends, unreachable answers and unknown project ids.
@@ -48,4 +42,3 @@ Editing the dialogue: keep 1–4 questions per answer and never point `next` at
     js/content/   profile.js (Horn as data), dialogue.js (the question tree), validate.js
     js/os/        hornos.js (desktop), wm.js (windows), chat.js, windows/*.js
     css/hornos.css
-    dnd/          the D&D table, frozen — see dnd/README.md

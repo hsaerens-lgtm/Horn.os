@@ -2,7 +2,7 @@
 // a real Chromium page that records what went wrong while it loaded.
 //
 // The "chromium" channel is the full browser, not Playwright's headless shell:
-// the shell lost WebGL on this machine during the D&D work, and the D&D smoke
+// the shell lost WebGL on this machine during the D&D work, and the office
 // test needs WebGL.
 
 import { spawn } from "node:child_process";

@@ -10,7 +10,6 @@ import { renderResume } from "./windows/resume.js";
 import { renderSkills } from "./windows/skills.js";
 import { renderProjects } from "./windows/projects.js";
 import { renderContact } from "./windows/contact.js";
-import { renderDnd } from "./windows/dnd.js";
 import { renderGame } from "./windows/game.js";
 import { renderWallpaperPicker } from "./windows/wallpaper.js";
 import { WALLPAPERS, DEFAULT_WALLPAPER, createWallpaper } from "./wallpapers.js";
@@ -24,10 +23,9 @@ const DOCK = [
   { id: "projects", label: "Projects" },
   { id: "contact", label: "Contact" },
   { id: "game", label: "Arcade" },
-  { id: "dnd", label: "DnD" },
 ];
 
-export function createHornOS(root, { profile, dialogue, theme = "light", onBack = null, onStream = () => {}, dndHref = "dnd/", wallpaper: askedWallpaper = null } = {}) {
+export function createHornOS(root, { profile, dialogue, theme = "light", onBack = null, onStream = () => {}, wallpaper: askedWallpaper = null } = {}) {
   const desktop = h("div", { class: "hornos-desktop" });
   const wallCanvas = h("canvas", { class: "hornos-wallpaper", "aria-hidden": "true" });
   const clock = h("span", { class: "hornos-clock" });
@@ -78,7 +76,6 @@ export function createHornOS(root, { profile, dialogue, theme = "light", onBack 
   wm.register("skills", { title: "Skills", width: 620, height: 500, render: (b) => renderSkills(b, profile) });
   wm.register("projects", { title: "Projects", width: 840, height: 560, render: (b) => renderProjects(b, profile) });
   wm.register("contact", { title: "Contact", width: 460, height: 380, render: (b) => renderContact(b, profile) });
-  wm.register("dnd", { title: "DnD — bonus project", width: 500, height: 400, render: (b) => renderDnd(b, dndHref) });
   wm.register("game", { title: "Nebula Run", width: 860, height: 560, center: true, render: (b) => renderGame(b) });
   wm.register("wallpaper", {
     title: "Wallpaper",

@@ -15,7 +15,7 @@ test("the desktop renders with its dock and no errors", async () => {
   try {
     await page.waitForSelector(".hornos-dock");
     const labels = await page.$$eval(".dock-item", (els) => els.map((e) => e.getAttribute("aria-label")));
-    assert.deepEqual(labels, ["Horn.os", "Resume", "Skills", "Projects", "Contact", "Arcade", "DnD"]);
+    assert.deepEqual(labels, ["Horn.os", "Resume", "Skills", "Projects", "Contact", "Arcade"]);
     assert.deepEqual(errors, []);
     assert.deepEqual(failed, []);
   } finally {
@@ -81,17 +81,6 @@ test("the résumé download points at a real PDF", async () => {
   }
 });
 
-test("the DnD window leads to the bonus page", async () => {
-  const { page, close } = await openPage(`${server.url}?flat`);
-  try {
-    await page.click('.dock-item[data-open="dnd"]');
-    await page.click('.win[data-win="dnd"] a.btn');
-    await page.waitForURL(/\/dnd\/$/);
-  } finally {
-    await close();
-  }
-});
-
 test("on a phone-width screen a window fills the width", async () => {
   const { page, close } = await openPage(`${server.url}?flat`, { width: 390, height: 844 });
   try {
@@ -115,7 +104,7 @@ for (const width of [360, 320]) {
       assert.ok(dockBox.x >= 0, `dock left ${dockBox.x} should be >= 0`);
       assert.ok(dockBox.x + dockBox.width <= width, `dock right ${dockBox.x + dockBox.width} should be <= ${width}`);
       const items = await page.locator(".dock-item").all();
-      assert.equal(items.length, 7); // Horn.os, Resume, Skills, Projects, Contact, Arcade, DnD
+      assert.equal(items.length, 6); // Horn.os, Resume, Skills, Projects, Contact, Arcade
       for (const item of items) {
         const box = await item.boundingBox();
         assert.ok(box.x >= 0, `item left ${box.x} should be >= 0`);

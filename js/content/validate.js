@@ -6,7 +6,7 @@
 
 import { parseInline } from "../os/inline.js";
 
-export const WINDOW_IDS = ["chat", "resume", "skills", "projects", "contact", "dnd"];
+export const WINDOW_IDS = ["chat", "resume", "skills", "projects", "contact"];
 const BLOCK_KINDS = ["p", "list", "project", "open"];
 const ALLOWED_LINK_SCHEMES = ["https:", "mailto:"];
 
