@@ -78,7 +78,7 @@ export const dialogue = {
       question: "What roles is he looking for?",
       answer: [
         { p: "Roles where AI has to work in a real business, not just in a demo:" },
-        { list: ["**AI Adoption or AI Enablement Lead**", "**AI Solutions Consultant**", "**AI transformation and change roles**"] },
+        { list: ["**AI Knowledge Engineer**", "**AI Adoption or AI Enablement Lead**", "**AI Solutions Consultant**", "**AI transformation and change roles**"] },
         {
           p: "In practice: sitting with a team, understanding the process, putting the right tool in place, training the people who will use it, and making sure they actually adopt it.",
         },

@@ -9,7 +9,7 @@
 export const profile = {
   name: "Horn Saerens",
   title: "AI Solutions Consultant",
-  focus: "AI adoption, enablement & change management",
+  focus: "Knowledge engineering, retrieval quality & AI governance",
   location: "Amsterdam",
   availability: "Based in Amsterdam · EU citizen · one-month notice",
   email: "saerenshorn@gmail.com",
@@ -20,12 +20,13 @@ export const profile = {
   resumePdf: "assets/Horn_Saerens_CV_AI_Knowledge_Engineer.pdf",
 
   summary:
-    "Drives AI adoption across Spotzer Digital (around 150 employees), building the internal tools and platforms " +
-    "its teams now use. Spots where AI can improve internal workflows, implements the tools with business and " +
-    "technical teams, trains people to use AI responsibly, then uses feedback to adjust the approach. Comes from " +
-    "sales leadership: led an international team of 11 before moving into a dedicated AI role in 2025. Results: " +
-    "an AI support workspace used by 100+ people, saving each 30 min to 2 h a day; 150+ employees trained in " +
-    "generative AI; 30+ agents built by the teams themselves.",
+    "Turns business documents into governed knowledge that people and AI tools can rely on, at Spotzer Digital " +
+    "(around 150 employees): owns a knowledge platform used by 30 team leaders and executives, where every answer " +
+    "cites its source and every document has an owner, a version and an approval. Works with subject-matter " +
+    "experts to find the authoritative sources, tests prompts and models on real samples before trusting them, and " +
+    "keeps improving after launch from evidence and user feedback. Comes from sales leadership: led an " +
+    "international team of 11 before moving into a dedicated AI role in 2025. Also behind an AI support workspace " +
+    "used by 100+ people, saving each 30 min to 2 h a day, and the training of 150+ employees in generative AI.",
 
   // The delivery cycle, shown under the summary and walked through in the chat.
   method: ["Identify", "Decide", "Prototype", "Build", "Deploy & feedback", "Train & adopt", "Improve"],

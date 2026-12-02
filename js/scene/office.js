@@ -382,10 +382,10 @@ function buildDesk(scene) {
     group.add(sp);
   }
 
-  // The PC itself, under the desk on the right, its glass side to the room.
-  const tower = buildTower();
-  tower.group.position.set(0.5, 0, -0.1);
-  tower.group.rotation.y = -Math.PI / 2 + 0.1;
+  // The PC itself, under the desk on the right.
+  const tower = buildTower(speakerWood);
+  tower.group.position.set(0.48, 0, -0.1);
+  tower.group.rotation.y = Math.PI / 2 - 0.1; // slats to the right, glass to the room
   group.add(tower.group);
 
   // A felt mat under a mechanical keyboard and a sculpted mouse.
