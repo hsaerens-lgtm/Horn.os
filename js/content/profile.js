@@ -17,7 +17,7 @@ export const profile = {
     linkedin: "https://www.linkedin.com/in/horn-saerens-7426b022b",
     github: "https://github.com/hsaerens-lgtm",
   },
-  resumePdf: "assets/Horn_Saerens_CV_AI_Adoption_Lead.pdf",
+  resumePdf: "assets/Horn_Saerens_CV_AI_Knowledge_Engineer.pdf",
 
   summary:
     "Drives AI adoption across Spotzer Digital (around 150 employees), building the internal tools and platforms " +
