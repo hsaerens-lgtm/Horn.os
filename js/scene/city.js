@@ -15,6 +15,7 @@ import { buildPrecipitation } from "./weather.js";
 const GROUND_Y = -24; // the office is on the eighth floor
 const STREET_X = -13; // centre line of the street, parallel to the facade
 const PARK = { x0: -19, x1: -62 }; // a park across the street, then the city
+const POND = { x: -37, z: -7, rx: 8, rz: 13 }; // a pond in the park, below the window
 
 function seeded(seed) {
   let s = seed >>> 0;
@@ -369,10 +370,20 @@ function buildBuildings() {
           vec3 glassDay = mix(interior, skyRefl * (isGlass ? 0.8 : 0.55), fres);
           float period = 6.0 + hash(seed) * 30.0;
           float epoch = floor((uTime + hash(seed + 3.0) * period) / period);
-          float floorLit = isGlass ? step(0.4, hash(vec3(cell.y, vId, floor((uTime + vId) / 40.0)))) : 1.0;
-          float on = step(0.55 - 0.25 * uNight, hash(seed + epoch)) * floorLit;
-          vec3 warm = mix(vec3(1.0, 0.72, 0.4), vec3(0.8, 0.88, 1.0), step(0.75, hash(seed + 9.0)));
-          vec3 glassNight = mix(skyRefl * 0.2 + 0.01, warm * (0.7 + 0.6 * hash(seed + 11.0)) * mix(1.0, 0.5, blind), on);
+          // At night about a third of the rooms are lit, each with its own lamp:
+          // tungsten to warm white, now and then the blue of a television. A lit
+          // pane is not a flat card: it is brighter under the ceiling, it has a
+          // mullion, and a drawn blind dims it.
+          float mood = 0.55 + 0.9 * hash(vec3(vId, 3.0, 7.0)); // some buildings stay up later than others
+          float floorLit = isGlass ? step(0.5, hash(vec3(cell.y, vId, floor((uTime + vId) / 40.0)))) : 1.0;
+          float on = step(1.0 - 0.34 * mood, hash(seed + epoch)) * floorLit;
+          vec3 warm = mix(vec3(1.0, 0.7, 0.38), vec3(1.0, 0.86, 0.62), hash(seed + 9.0));
+          warm = mix(warm, vec3(0.55, 0.7, 1.0), step(0.93, hash(seed + 9.5)));
+          vec2 wp = vec2((f.x - win.x) / (win.y - win.x), wy);
+          float room = mix(0.5, 1.0, smoothstep(0.0, 0.9, wp.y)) * (0.82 + 0.18 * sin(wp.x * 3.14159));
+          float bars = isGlass ? 1.0 : 1.0 - 0.7 * step(abs(wp.x - 0.5), isConcrete ? 0.012 : 0.04) - 0.7 * step(min(wp.x, 1.0 - wp.x), isConcrete ? 0.02 : 0.0);
+          vec3 litPane = warm * (0.16 + 0.3 * hash(seed + 11.0)) * room * bars * mix(1.0, 0.45, blind);
+          vec3 glassNight = mix(skyRefl * 0.12 + 0.006, litPane, on);
           vec3 glass = mix(glassDay, glassNight, uNight);
           // the reveal shades the top of the pane
           glass *= mix(0.62, 1.0, smoothstep(0.0, 0.3, 1.0 - wy) * (1.0 - uNight) + uNight);
@@ -382,13 +393,23 @@ function buildBuildings() {
           col = mix(col, mix(wall * 1.15, vec3(0.94, 0.96, 0.99), uSnow) * light, sill);
           col = mix(col, frame, inFrame);
           col = mix(col, glass, inWin);
+          // Far away a window is smaller than a pixel and the grid turns to
+          // crawling noise: there the face takes the average of its windows.
+          vec2 grain = fwidth(vec2(u, gy) / cs);
+          float detail = 1.0 - smoothstep(0.22, 0.6, max(grain.x, grain.y));
+          float winArea = (win.y - win.x) * (win.w - win.z) * upper;
+          vec3 glassFar = mix(mix(vec3(0.055), skyRefl * (isGlass ? 0.8 : 0.55), fres), vec3(1.0, 0.78, 0.5) * 0.1 * mood * (isGlass ? 0.5 : 1.0), uNight);
+          col = mix(mix(lit, glassFar, winArea), col, detail);
 
           // shopfronts along the street, lit warm at night
           float bay = fract(u / 6.0);
           float shop = step(0.6, y) * step(y, 3.9) * step(0.08, bay) * step(bay, 0.92);
           vec3 shopDay = mix(vec3(0.07), skyRefl * 0.5, fres);
-          vec3 shopNight = vec3(1.0, 0.8, 0.55) * (0.7 + 0.5 * hash(vec3(floor(u / 6.0), vId, 2.0)));
-          col = mix(col, mix(shopDay, shopNight, uNight), shop);
+          // by night half the shops are shut; the open ones glow behind their mullions
+          float shopId = hash(vec3(floor(u / 6.0), vId, 2.0));
+          float shopBars = 1.0 - 0.6 * step(abs(fract(bay * 3.0) - 0.5), 0.03);
+          vec3 shopNight = mix(vec3(0.012, 0.014, 0.02), vec3(1.0, 0.78, 0.5) * (0.13 + 0.17 * shopId) * shopBars * mix(0.6, 1.0, smoothstep(0.6, 3.9, y)), step(0.5, shopId));
+          col = mix(col, mix(shopDay, shopNight, uNight), shop * mix(0.5, 1.0, detail));
           col *= mix(1.0, 0.8, step(y, 0.4)); // plinth
         }
         // the air: thicker near the ground, and glowing towards the sun
@@ -583,21 +604,27 @@ function gravelTexture() {
  *  Trees: trunk, branches, and cards of painted leaves
  * ------------------------------------------------------------------ */
 function foliageTexture() {
+  // A spray of small leaves gathered in clumps, so a card's outline is lumpy
+  // like a bough rather than a disc.
   return canvasTexture(512, 512, (g, w, h) => {
     const r = seeded(21);
-    const cx = w / 2;
-    const cy = h / 2;
-    for (let i = 0; i < 11000; i++) {
+    const clumps = Array.from({ length: 9 }, () => {
       const a = r() * Math.PI * 2;
-      const d = Math.sqrt(r()) * (w * 0.44);
+      const d = Math.sqrt(r()) * w * 0.27;
+      return [w / 2 + Math.cos(a) * d, h / 2 + Math.sin(a) * d * 0.9, w * (0.1 + r() * 0.09)];
+    });
+    for (let i = 0; i < 12000; i++) {
+      const [cx, cy, cr] = clumps[Math.floor(r() * clumps.length)];
+      const a = r() * Math.PI * 2;
+      const d = Math.sqrt(r()) * cr;
       const x = cx + Math.cos(a) * d;
-      const y = cy + Math.sin(a) * d * 0.9;
-      const shade = 0.55 + 0.45 * (1 - (y / h)) * (0.7 + 0.3 * r()); // lighter on top
+      const y = cy + Math.sin(a) * d;
+      const shade = 0.5 + 0.5 * (1 - y / h) * (0.7 + 0.3 * r()); // lighter on top
       const base = [
         [78, 112, 52],
         [96, 132, 60],
         [62, 96, 44],
-        [110, 142, 70],
+        [112, 144, 70],
       ][Math.floor(r() * 4)];
       g.fillStyle = `rgb(${Math.round(base[0] * shade)},${Math.round(base[1] * shade)},${Math.round(base[2] * shade)})`;
       g.save();
@@ -614,7 +641,12 @@ function foliageTexture() {
 function buildTrees(r) {
   const spots = [];
   for (const side of [-1, 1]) for (let z = -130; z < 130; z += 8 + r() * 3) spots.push([STREET_X + side * 6.8 + (r() - 0.5) * 0.6, z, 0.9 + r() * 0.35]);
-  for (let i = 0; i < 150; i++) spots.push([PARK.x0 - 3 - r() * (PARK.x0 - PARK.x1 - 6), -150 + r() * 300, 0.8 + r() * 0.6]);
+  for (let i = 0; i < 170; i++) {
+    const x = PARK.x0 - 3 - r() * (PARK.x0 - PARK.x1 - 6);
+    const z = -150 + r() * 300;
+    const size = 0.8 + r() * 0.6;
+    if (((x - POND.x) / (POND.rx + 3)) ** 2 + ((z - POND.z) / (POND.rz + 3)) ** 2 > 1) spots.push([x, z, size]);
+  }
 
   const trunkGeo = new THREE.CylinderGeometry(0.12, 0.24, 5, 8).translate(0, 2.5, 0);
   const branchGeo = new THREE.CylinderGeometry(0.03, 0.09, 2.6, 6).translate(0, 1.3, 0);
@@ -632,7 +664,9 @@ function buildTrees(r) {
       e.set(0.55 + r() * 0.35, r() * Math.PI * 2, 0, "YXZ");
       branches.push(new THREE.Matrix4().compose(new THREE.Vector3(x, GROUND_Y + (3.4 + r() * 1.2) * s, z), new THREE.Quaternion().setFromEuler(e), new THREE.Vector3(s, s, s)));
     }
-    const n = 30;
+    const n = 46;
+    // every tree a little different: yellower, bluer, darker
+    const hue = [0.82 + r() * 0.3, 0.88 + r() * 0.22, 0.62 + r() * 0.4];
     for (let k = 0; k < n; k++) {
       // points in a squashed ellipsoid, denser towards the outside
       const a = r() * Math.PI * 2;
@@ -641,11 +675,11 @@ function buildTrees(r) {
       const dir = new THREE.Vector3(Math.cos(a) * Math.sqrt(1 - up * up), up, Math.sin(a) * Math.sqrt(1 - up * up));
       const p = crown.clone().add(new THREE.Vector3(dir.x * 2.4 * s * rad, dir.y * 1.8 * s * rad, dir.z * 2.4 * s * rad));
       e.set((r() - 0.5) * 1.2, r() * Math.PI * 2, (r() - 0.5) * 0.6, "YXZ");
-      const size = (1.7 + r() * 1.1) * s;
+      const size = (1.55 + r() * 1.0) * s;
       cards.push(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(e), new THREE.Vector3(size, size, size)));
       // darker inside and underneath: a cheap ambient occlusion
       const k2 = 0.62 + 0.38 * (0.5 + 0.5 * dir.y) * (0.7 + 0.3 * rad) + (r() - 0.5) * 0.1;
-      cardTint.push(k2);
+      cardTint.push([k2 * hue[0], k2 * hue[1], k2 * hue[2]]);
     }
   }
   const bark = new THREE.MeshStandardMaterial({ color: 0x5a4a3c, roughness: 1 });
@@ -658,7 +692,7 @@ function buildTrees(r) {
   const c = new THREE.Color();
   cards.forEach((m, i) => {
     cardMesh.setMatrixAt(i, m);
-    cardMesh.setColorAt(i, c.setRGB(cardTint[i], cardTint[i] * (0.98 + r() * 0.06), cardTint[i] * 0.95));
+    cardMesh.setColorAt(i, c.setRGB(cardTint[i][0], cardTint[i][1] * (0.98 + r() * 0.06), cardTint[i][2]));
   });
   for (const im of [trunkMesh, branchMesh, cardMesh]) im.frustumCulled = false;
   return [trunkMesh, branchMesh, cardMesh];
@@ -685,6 +719,75 @@ function buildStreet() {
   flat(9, 400, asphaltMat, STREET_X, GROUND_Y, 0);
   const pavers = new THREE.MeshStandardMaterial({ map: paverTexture(), roughness: 0.95 });
   for (const side of [-1, 1]) flat(4, 400, pavers, STREET_X + side * 6.5, GROUND_Y + 0.12, 0);
+  // Under the city the ground is city: blocks of paving cut by streets, on the
+  // buildings' own grid (it was lawn all the way to the horizon).
+  const blockTex = canvasTexture(
+    256,
+    256,
+    (g, w, h) => {
+      g.fillStyle = "#3d3f43";
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = "#8d8a84";
+      g.fillRect(44, 44, w - 88, h - 88);
+      g.fillStyle = "#77746f";
+      g.fillRect(52, 52, w - 104, h - 104);
+      g.fillStyle = "rgba(225,222,212,0.8)";
+      for (let i = 0; i < 6; i++) {
+        g.fillRect(i * 44 + 8, 19, 22, 3);
+        g.fillRect(19, i * 44 + 8, 3, 22);
+      }
+    },
+    { repeat: [420 / 28, 616 / 28] },
+  );
+  blockTex.offset.set(0.32, 0.18);
+  const cityFloor = new THREE.MeshStandardMaterial({ map: blockTex, roughness: 0.95 });
+  flat(420, 616, cityFloor, PARK.x1 - 6 - 210, GROUND_Y - 0.01, 0);
+  // the pond: it shows the sky, so it takes the sky's colour
+  const pondMat = new THREE.MeshBasicMaterial({
+    color: 0x9fc3e6,
+    // deeper towards the middle, with a few rings where something touched the water
+    map: canvasTexture(256, 256, (g, w, h) => {
+      const grd = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      grd.addColorStop(0, "#8a9aa6");
+      grd.addColorStop(0.75, "#c9d6de");
+      grd.addColorStop(1, "#ffffff");
+      g.fillStyle = grd;
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = "rgba(255,255,255,0.35)";
+      g.lineWidth = 1.5;
+      for (const [x, y, r0] of [[90, 110, 10], [90, 110, 18], [170, 150, 8], [170, 150, 15], [130, 70, 6]]) {
+        g.beginPath();
+        g.ellipse(x, y, r0, r0, 0, 0, Math.PI * 2);
+        g.stroke();
+      }
+    }),
+  });
+  const pond = new THREE.Mesh(new THREE.CircleGeometry(1, 48), pondMat);
+  pond.rotation.x = -Math.PI / 2;
+  pond.scale.set(POND.rx, POND.rz, 1);
+  pond.position.set(POND.x, GROUND_Y + 0.05, POND.z);
+  group.add(pond);
+  const stone = new THREE.MeshStandardMaterial({ color: 0xc9c2b2, roughness: 0.9 });
+  const rim = new THREE.Mesh(new THREE.RingGeometry(1, 1.06, 64), stone);
+  rim.rotation.x = -Math.PI / 2;
+  rim.scale.copy(pond.scale);
+  rim.position.set(POND.x, GROUND_Y + 0.06, POND.z);
+  group.add(rim);
+  const walk = new THREE.Mesh(new THREE.RingGeometry(1.22, 1.42, 64), new THREE.MeshStandardMaterial({ map: gravelTexture(), roughness: 1 }));
+  walk.material.map.repeat.set(10, 10);
+  walk.rotation.x = -Math.PI / 2;
+  walk.scale.copy(pond.scale);
+  walk.position.set(POND.x, GROUND_Y + 0.03, POND.z);
+  group.add(walk);
+  // flower beds along the walk
+  const beds = [0xb9574f, 0xcfa64a, 0xa9668f, 0xd9cfbb];
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.3;
+    const bed = new THREE.Mesh(new THREE.CircleGeometry(0.5 + (i % 3) * 0.14, 14), new THREE.MeshStandardMaterial({ color: beds[i % beds.length], roughness: 1 }));
+    bed.rotation.x = -Math.PI / 2;
+    bed.position.set(POND.x + Math.cos(a) * POND.rx * 1.62, GROUND_Y + 0.04, POND.z + Math.sin(a) * POND.rz * 1.62);
+    group.add(bed);
+  }
   // kerbs
   const kerbMat = new THREE.MeshStandardMaterial({ color: 0xb8b3aa, roughness: 0.9 });
   for (const side of [-1, 1]) {
@@ -713,8 +816,15 @@ function buildStreet() {
   const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.1, 5.5, 6).translate(0, 2.75, 0), new THREE.MeshStandardMaterial({ color: 0x2a2c2e, roughness: 0.6 }), lampPos.length);
   lampPos.forEach((p, i) => pole.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z)));
   group.add(pole);
-  const glowPos = new Float32Array(lampPos.length * 3);
-  lampPos.forEach((p, i) => glowPos.set([p.x - 0.4, p.y + 5.5, p.z], i * 3));
+  // glows: the street's own lamps, lamps round the pond, and one at every
+  // crossing of the city's grid (those have no pole: they are too far to see one)
+  const glowAt = lampPos.map((p) => [p.x - 0.4, p.y + 5.5, p.z]);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    glowAt.push([POND.x + Math.cos(a) * POND.rx * 1.3, GROUND_Y + 3.6, POND.z + Math.sin(a) * POND.rz * 1.3]);
+  }
+  for (let gx = 0; gx < 14; gx++) for (let gz = 0; gz < 22; gz++) glowAt.push([PARK.x1 - 6 - 13 - gx * 28, GROUND_Y + 7, -294 + gz * 28]);
+  const glowPos = new Float32Array(glowAt.flat());
   const glowGeo = new THREE.BufferGeometry();
   glowGeo.setAttribute("position", new THREE.BufferAttribute(glowPos, 3));
   const glowUniforms = { uOn: { value: 0 }, uColor: { value: new THREE.Color(0xffc47a) }, uSize: { value: 1400 } };
@@ -796,7 +906,10 @@ function buildStreet() {
     glowUniforms,
     lightUniforms,
     /** Wet streets shine and darken; snow settles on grass, paving and leaves. */
-    weather(w, night) {
+    weather(w, night, sky) {
+      pondMat.color.copy(sky).multiplyScalar(0.82 - 0.25 * w.wet);
+      cityFloor.roughness = 0.95 - 0.55 * w.wet;
+      cityFloor.color.setScalar(1 - 0.3 * w.wet).lerp(new THREE.Color(1.9, 1.95, 2.1), w.white * 0.6);
       grassMat.color.setRGB(1, 1, 1).lerp(new THREE.Color(0x8a8f86), w.wet * 0.25);
       grassMat.color.lerp(new THREE.Color(2.4, 2.6, 3.4), w.white * 0.8);
       asphaltMat.roughness = 0.92 - 0.62 * w.wet;
@@ -923,7 +1036,7 @@ export function buildCity(scene) {
       bu.uFogColor.value.copy(p.skyHorizon);
       scene.fog.color.copy(p.skyHorizon);
       scene.fog.density = w.fog;
-      street.weather(w, p.night);
+      street.weather(w, p.night, horizon);
       falling.apply(w, horizon);
       buildings.beaconUniforms.uNight.value = p.night;
       street.glowUniforms.uOn.value = Math.max(0, p.night * 1.1 - 0.1);

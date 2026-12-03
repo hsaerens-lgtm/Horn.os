@@ -23,6 +23,9 @@ const CLOSE = {
   window: [[-1.2, 1.55, -0.3], [-8, 0.2, -1.2]],
   pc: [[-0.25, 1.25, -0.75], [-0.8, 0.98, -1.85]],
   tower: [[0.3, 0.62, -0.85], [-0.32, 0.24, -1.82]],
+  chair: [[0.35, 1.05, 0.15], [-0.68, 0.5, -1.06]],
+  armchair: [[-0.2, 1.25, 1.35], [-1.55, 0.45, 0.35]],
+  street: [[-1.9, 1.5, -0.6], [-9, -6, -0.9]],
 };
 
 const suffix = process.argv[2] ?? "";
@@ -52,6 +55,12 @@ try {
     await page.evaluate((ph) => window.__office.setPhase(ph, 10), phase);
     await page.waitForTimeout(500);
     await shot(phase);
+    for (const view of ["window", "street"]) {
+      if (!want(`${phase}-${view}`)) continue;
+      await page.evaluate((p) => window.__debug.pin(...p), CLOSE[view]);
+      await shot(`${phase}-${view}`);
+      await page.evaluate((p) => window.__debug.pin(...p), WIDE);
+    }
     if (want(`${phase}-desk`)) {
       await page.evaluate((p) => window.__debug.pin(...p), CLOSE.desk);
       await shot(`${phase}-desk`);

@@ -24,6 +24,7 @@ import { PHASES, PRESETS, phaseFor, mixPreset } from "./daycycle.js";
 import { WEATHERS, WEATHER, mixWeather, glassMaterial } from "./weather.js";
 import { buildCity } from "./city.js";
 import { buildSpeaker, buildLightBar, buildTower, buildMushroomLamp } from "./details.js";
+import { buildDeskChair, dressArmchair } from "./chair.js";
 
 /* ------------------------------------------------------------------ *
  *  Dimensions (metres)
@@ -425,6 +426,14 @@ function buildDesk(scene) {
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.016, 16, 12), new THREE.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffd9a0, emissiveIntensity: 0 }));
   lamp.add(bulb);
   const lampLight = new THREE.SpotLight(0xffd6a0, 0, 3, 0.75, 0.6, 2);
+  // The lamp throws shadows too. Nothing it lights moves, so its shadow map is
+  // drawn once, when the room is furnished, rather than every frame.
+  lampLight.castShadow = true;
+  lampLight.shadow.mapSize.set(1024, 1024);
+  lampLight.shadow.camera.near = 0.03;
+  lampLight.shadow.bias = -0.0015;
+  lampLight.shadow.normalBias = 0.012;
+  lampLight.shadow.autoUpdate = false;
   const lampTarget = new THREE.Object3D();
   lamp.add(lampLight, lampTarget);
   lampLight.target = lampTarget;
@@ -646,6 +655,48 @@ function buildRug(scene) {
   }
 }
 
+// Where furniture meets the floor the room's own light cannot reach, whatever
+// the lamps are doing. No light in the scene draws that darkness, so it is
+// laid down: a soft patch under each thing that stands on the floor.
+function buildContactShadows(scene) {
+  const soft = (round) =>
+    canvasTexture(128, 128, (g, w, h) => {
+      const grd = round ? g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2) : g.createLinearGradient(0, 0, 0, 0);
+      if (round) {
+        grd.addColorStop(0, "rgba(0,0,0,1)");
+        grd.addColorStop(0.55, "rgba(0,0,0,0.55)");
+        grd.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = grd;
+        g.fillRect(0, 0, w, h);
+      } else {
+        // a rectangle whose edges fade: drawn small and blurred by the upscale
+        g.fillStyle = "rgba(0,0,0,1)";
+        g.filter = "blur(14px)";
+        g.fillRect(26, 26, w - 52, h - 52);
+      }
+    });
+  const mats = [true, false].map((round) => new THREE.MeshBasicMaterial({ map: soft(round), transparent: true, depthWrite: false, opacity: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const patch = (round, w, d, x, z, { y = 0.004, ry = 0, opacity = 1 } = {}) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), opacity === 1 ? mats[round ? 0 : 1] : Object.assign(mats[round ? 0 : 1].clone(), { opacity: 0.5 * opacity }));
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = ry;
+    m.position.set(x, y, z);
+    m.raycast = () => {};
+    m.renderOrder = 1;
+    scene.add(m);
+  };
+  const ON_RUG = 0.0165;
+  patch(false, DESK.w + 0.5, DESK.d + 0.55, DESK.x, DESK.z + 0.02, { opacity: 0.8 }); // the desk
+  patch(false, 0.75, 0.55, DESK.x + 0.48, DESK.z - 0.1); // the PC
+  patch(true, 0.95, 0.95, DESK.x + 0.12, DESK.z + 0.66, { y: ON_RUG }); // the desk chair
+  patch(false, 1.45, 0.75, 0.95, ROOM.z0 + 0.22); // the bookcase
+  patch(true, 0.7, 0.6, 0.24, ROOM.z0 + 0.32, { opacity: 0.8 }); // the guitar on its stand
+  patch(true, 0.8, 0.8, ROOM.x0 + 0.52, -1.74); // the money tree
+  patch(true, 0.8, 0.8, 1.78, ROOM.z0 + 0.38); // the plant by the bookcase
+  patch(true, 0.75, 0.75, ROOM.x0 + 0.5, -0.2); // the plant under the sill
+  patch(false, 1.35, 1.35, ROOM.x0 + 0.75, 0.35, { y: ON_RUG, ry: 2.2 }); // the armchair
+}
+
 function buildArt(scene) {
   // An architecture print above the desk — a nod to the architecture studies
   // in Grenoble: a Swiss-style composition on paper, in a white mat, a thin
@@ -839,6 +890,9 @@ async function furnish(scene, { desk, shelf, swaying }) {
   const sillX = ROOM.x0 + 0.12;
   const shelfTop = shelf.shelfY[4] + 0.0125;
 
+  // The desk chair, swivelled a little away from the desk, as it was left.
+  put(buildDeskChair(WALNUT()), DESK.x + 0.12, 0, DESK.z + 0.68, Math.PI - 0.5);
+
   const jobs = [
     // Floor: a money tree by the window, a tall leafy plant right of the bookcase,
     // a bushy one under the sill.
@@ -873,6 +927,7 @@ async function furnish(scene, { desk, shelf, swaying }) {
       desk.lampLight.position.copy(bulbLocal);
       desk.lampTarget.position.copy(bulbLocal).add(new THREE.Vector3(0, -0.45, -0.22));
       if (bulbMesh) {
+        bulbMesh.castShadow = false; // the light sits inside it
         bulbMesh.material = bulbMesh.material.clone();
         bulbMesh.material.emissive = new THREE.Color(0xffd9a0);
         bulbMesh.material.emissiveIntensity = desk.bulb.material.emissiveIntensity;
@@ -884,10 +939,8 @@ async function furnish(scene, { desk, shelf, swaying }) {
       put(o, -0.52, TOP, -0.22, 0.4, desk.group);
       standPensInCup(o, scene);
     }),
-    // The chair, pulled out and turned towards the room.
-    // A leather chair pushed in at the desk; the lounge chair by the window.
-    model("dining_chair_02", { height: 0.95 }).then((o) => put(o, DESK.x + 0.12, 0, DESK.z + 0.66, Math.PI - 0.25)),
-    model("modern_arm_chair_01", { height: 0.9 }).then((o) => put(o, ROOM.x0 + 0.75, 0, 0.35, 2.2)),
+    // The lounge chair by the window, dressed in soft things.
+    model("modern_arm_chair_01", { height: 0.9 }).then((o) => dressArmchair(put(o, ROOM.x0 + 0.75, 0, 0.35, 2.2))),
   ];
   await Promise.all(jobs);
 }
@@ -1172,6 +1225,7 @@ export function createOffice({ container, osElement, onFocus = () => {}, onWide 
   const desk = buildDesk(scene);
   const shelf = buildShelf(scene);
   buildRug(scene);
+  buildContactShadows(scene);
   buildArt(scene);
   const swaying = buildPlants(scene, { sill: room.sill, shelf });
   const lights = buildLights(scene, renderer);
@@ -1217,8 +1271,14 @@ export function createOffice({ container, osElement, onFocus = () => {}, onWide 
     // the room wants its lamps when the day is dark
     const gloom = w.gloom * (1 - 0.3 * p.night);
 
-    lights.sun.color.copy(p.sunColor);
-    lights.sun.intensity = sunI + flash * 2.2;
+    // When the sun is hidden the window still lights the room from one side.
+    // An area light cannot cast shadows, so part of the sky's light is handed
+    // to the shadowed light: under cloud, rain or the moon things still stand
+    // on a shadow.
+    const hidden = 1 - Math.min(1, sunI / 2);
+    const skyCast = p.skyLightI * w.sky * 0.42 * hidden;
+    lights.sun.color.copy(p.sunColor).lerp(tmpColor.copy(p.skyLightColor).lerp(SKY_GREY, w.grey * 0.6), skyCast / (sunI + skyCast + 1e-4));
+    lights.sun.intensity = sunI + skyCast + flash * 2.2;
     if (flash > 0.02) lights.sun.color.lerp(FLASH, Math.min(1, flash * 1.5));
     // the sun is never quite still, so its shadows creep
     lights.sun.position.copy(p.sunPos);
@@ -1230,7 +1290,7 @@ export function createOffice({ container, osElement, onFocus = () => {}, onWide 
     lights.hemi.intensity = p.hemiI * (0.72 + 0.28 * w.sky) + flash * 0.5;
     scene.environmentIntensity = p.env * (1 - 0.25 * gloom);
     lights.sky.color.copy(p.skyLightColor).lerp(tmpColor.copy(SKY_GREY).multiplyScalar(0.35 + 0.65 * (1 - p.night)), w.grey * 0.8);
-    lights.sky.intensity = p.skyLightI * w.sky * (0.92 + 0.08 * passing) + flash * 5;
+    lights.sky.intensity = p.skyLightI * w.sky * (0.92 + 0.08 * passing) * (1 - 0.4 * hidden) + flash * 5;
     if (flash > 0.02) lights.sky.color.lerp(FLASH, Math.min(1, flash * 1.5));
 
     const lamp = up(p.lampI, gloom * 4.2);
@@ -1470,6 +1530,7 @@ export function createOffice({ container, osElement, onFocus = () => {}, onWide 
 
   const ready = (async () => {
     await furnish(scene, { desk, shelf, swaying });
+    desk.lampLight.shadow.needsUpdate = true;
     await renderer.compileAsync(scene, camera);
     frame();
     renderer.setAnimationLoop(frame);
